@@ -1,4 +1,5 @@
 import type { OperatorField, WorkflowConfigValue, FieldMapping } from "@/app/lib/workflow";
+import { fixedInputValue } from "./input-mapping";
 import type { OutputShapeField } from "./output-schema";
 
 /** Local demonstration records. No model, storage or execution service is called. */
@@ -21,7 +22,7 @@ export type TrialNode = {
 };
 export type NodeTrialRecord = {
   nodeId: string; status: "queued" | "running" | "succeeded" | "failed" | "unexecuted";
-  inputs: Record<string, unknown>; outputs?: Record<string, unknown>;
+  inputs: Record<string, unknown>; inputSources?: Record<string, FieldMapping>; outputs?: Record<string, unknown>;
   config: Record<string, WorkflowConfigValue>; error?: string;
 };
 /** Archive a detached run snapshot; updating the same round never duplicates it. */
@@ -75,20 +76,24 @@ export function simulateTrial(nodes: TrialNode[], edges: { source: string; targe
     }
     try {
       if (node.operatorId === "control.start") {
-        record.outputs = Object.fromEntries(node.outputs.map((field) => {
+        record.outputs = {};
+        for (const field of node.outputs) {
           const value = sample.values[field.key];
-          if (value === undefined) throw new Error(`所选资源未提供工作流输入 ${field.key}`);
-          return [field.key, value];
-        }));
+          if (value !== undefined) record.outputs[field.key] = value;
+          else if (field.required) throw new Error(`所选资源未提供工作流输入 ${field.key}`);
+        }
       } else if (node.kind === "result") {
         record.outputs = {};
       } else {
         for (const field of node.inputs) {
           const binding = node.mappings[field.key];
           const value = binding?.sourceType === "upstream" ? trialValueAt(records[binding.sourceNodeId!]?.outputs, binding.sourceField!)
-            : binding?.sourceType === "fixed" ? binding.value : binding?.sourceType === "parameter" ? sample.values[field.key] : undefined;
+            : binding?.sourceType === "fixed" ? fixedInputValue(field, binding.value) : binding?.sourceType === "parameter" ? sample.values[field.key] : undefined;
           if (value === undefined && field.required && !field.system) throw new Error(`输入 ${field.key} 尚无本轮数据，请核对资源与映射`);
-          if (value !== undefined) record.inputs[field.key] = value;
+          if (value !== undefined) {
+            record.inputs[field.key] = value;
+            if (binding) (record.inputSources ??= {})[field.key] = structuredClone(binding);
+          }
         }
         record.config = resolveConfig(node.config, records);
         if (node.id === failureNode) throw new Error("本轮演示返回不符合配置的输出结构");

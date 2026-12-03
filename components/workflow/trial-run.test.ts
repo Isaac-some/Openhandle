@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getOperator, createNode } from "@/app/lib/workflow";
+import { mappingFieldsCompatible } from "./input-mapping";
 import { createTrialSample, retainTrial, simulateTrial, trialResultNodes, trialValueAt, type TrialNode } from "./trial-run";
 
 const sample = createTrialSample({ id: "video-a", name: "跑步视频.mov", source: "platform", type: "video/quicktime", previewUrl: "http://localhost/video.mov" });
@@ -39,6 +40,17 @@ describe("snapshot-bound local trial records", () => {
     expect(trialValueAt(records.ai.outputs, "gemini_output.title")).toContain("跑步视频.mov");
     expect(Object.values(records).every((record) => record.status === "succeeded")).toBe(true);
   });
+  it("uses saved fixed values in the run and rejects structurally incompatible mapping candidates", () => {
+    const nodes = graph();
+    const target = nodes[2].inputs[0];
+    expect(mappingFieldsCompatible({ ...target, type: "Int" }, target)).toBe(false);
+    expect(mappingFieldsCompatible({ ...target, cardinality: "many" }, target)).toBe(false);
+    nodes[2].mappings.tos_path = { sourceType: "fixed", value: "tos://demo/example" };
+    const { records } = simulateTrial(nodes, edges, sample);
+    expect(records.ai.inputs.tos_path).toBe("tos://demo/example");
+    expect(records.ai.inputSources?.tos_path).toEqual(nodes[2].mappings.tos_path);
+  });
+
   it("honors renamed columns, primitive types, enums and Qwen's unwrapped output", () => {
     const qwen = node("qwen", "ai-platform.qwen_tmp1", { config: { 模型: "qwen3.5-plus" }, outputShape: [
       { key: "headline", type: "String", required: true, description: "标题" },

@@ -4,7 +4,7 @@ import type { DiagnosisContext } from "./prototype-diagnosis";
 import { outputShapeErrors, type OutputShapeField } from "./output-schema";
 
 export type DiagnosisNodeSnapshot = {
-  id: string; label: string; operatorId?: string; icon?: NodeReferenceIcon; readOnly?: boolean;
+  id: string; label: string; operatorId?: string; outputRoot?: string; icon?: NodeReferenceIcon; readOnly?: boolean;
   config?: Record<string, WorkflowConfigValue>; mappings?: Record<string, FieldMapping>;
   inputs?: OperatorField[]; fields?: { inputs?: string[]; outputs?: string[]; csv?: string[] };
   sources?: { nodeId: string; nodeLabel: string; field: OperatorField; direct: boolean }[];
@@ -16,7 +16,7 @@ export type ConfigurationChange = {
   beforeLabel: string; afterLabel: string; reason: string;
 };
 export type ConfigurationPlan = { id: string; recordId: string; baseRevision: number; changes: ConfigurationChange[] };
-export type RepairOutcome = { ok: boolean; message: string; revision?: number };
+export type RepairOutcome = { ok: boolean; message: string; revision?: number; trial?: { id?: string; error?: string } };
 
 type EditableNode = { id: string; data: { label: string; readOnly?: boolean; config: Record<string, WorkflowConfigValue>; mappings: Record<string, FieldMapping> } };
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
