@@ -190,7 +190,7 @@ function getIssues(nodes: PhaseNode[], edges: PhaseEdge[]): Issue[] {
       }
       if (!m) return;
       if (m.sourceType === "fixed") {
-        if (fixedInputValue(f, m.value) === undefined) issues.push({ nodeId: n.id, field: f.key, message: `请为 ${f.key} 填写有效的 ${f.type} 固定值` });
+        if (fixedInputValue(f, m.value) === undefined) issues.push({ nodeId: n.id, field: f.key, message: `请为 ${f.key} 填写有效的固定值` });
         return;
       }
       if (m.sourceType === "upstream") {
@@ -354,7 +354,7 @@ function ValidationReview({ nodes, edges, issues, onFocus, onRun, onAnalyze, onT
     <div className={`p2-validation-status ${issues.length ? "warning" : ""}`}><ShieldCheck size={19} /><strong>{issues.length ? `${issues.length} 项配置需要修复` : "配置检查通过"}</strong><span>字段定义已检查，实际值需试跑后查看</span><div className="p2-validation-actions">{issues.length > 0 && <Button variant="outline" onClick={onAnalyze}><Bot size={15} />AI 诊断并修复</Button>}<Button variant="outline" onClick={onRun} disabled={Boolean(issues.length)}>选择试跑输入</Button></div></div>
     {issues.map((issue, index) => <button className="p2-issue-row" key={`${issue.nodeId}-${index}`} onClick={() => onFocus(issue.nodeId, issue.field)}><AlertCircle size={15} /><strong>{nodes.find((node) => node.id === issue.nodeId)?.data.label}</strong><span>{issue.message}</span><ChevronRight size={15} /></button>)}
     <div className="p2-validation-fields"><section><h3>开始节点输入字段</h3><div className="p2-check-fields">{nodes.filter((node) => node.data.operatorId === "control.start").flatMap((node) => outputFields(node.data).map((field) => <button key={`${node.id}-${field.key}`} onClick={() => onFocus(node.id, `outputs-${field.key}-row`, "fields")}>{field.key}</button>))}</div></section>
-    <section><h3>算子输出字段 <small>点击可查看节点配置</small></h3>{nodes.filter((node) => !node.data.readOnly && node.data.operatorId !== "control.start" && node.data.kind !== "result").map((node) => <div className="p2-node-output-row" key={node.id}><button className="p2-output-node" onClick={() => onFocus(node.id)}>{node.data.label}<ChevronRight size={12} /></button><div className="p2-check-fields">{deliverable(node).map((field) => <button key={field.key} title={`${node.data.label} · ${field.key} · ${field.type}`} onClick={() => onFocus(node.id, `outputs-${field.key}-row`, "fields")}>{field.key.includes(".") ? field.key.split(".").slice(1).join(".") : field.key}</button>)}</div></div>)}</section></div>
+    <section><h3>算子输出字段 <small>点击可查看节点配置</small></h3>{nodes.filter((node) => !node.data.readOnly && node.data.operatorId !== "control.start" && node.data.kind !== "result").map((node) => <div className="p2-node-output-row" key={node.id}><button className="p2-output-node" onClick={() => onFocus(node.id)}>{node.data.label}<ChevronRight size={12} /></button><div className="p2-check-fields">{deliverable(node).map((field) => <button key={field.key} title={`${node.data.label} · ${field.key}`} onClick={() => onFocus(node.id, `outputs-${field.key}-row`, "fields")}>{field.key.includes(".") ? field.key.split(".").slice(1).join(".") : field.key}</button>)}</div></div>)}</section></div>
     {nodes.filter((node) => node.data.kind === "result").map((end) => {
       const options = upstreamOf(end.id, nodes, edges).flatMap((node) => deliverable(node).map((field) => ({ node, field, value: `${node.id}|${field.key}` })));
       const selected = deliverySelection(end, nodes, edges);
@@ -943,7 +943,7 @@ function PrototypeInner() {
           const source = nodes.find((node) => node.id === binding?.sourceNodeId);
           const candidateOptions = field && direction === "inputs" ? sourceNodes.flatMap((node) => availableOutputFields(node.id, displayNodes, edges).map((output) => ({
             value: `${node.id}|${output.key}`, nodeId: node.id, nodeLabel: node.data.label, field: output.key,
-            type: output.type === "Unknown" ? "" : output.type, compatible: mappingFieldsCompatible(output, field),
+            compatible: mappingFieldsCompatible(output, field),
           }))) : [];
           const value = binding?.sourceType === "upstream" ? `${binding.sourceNodeId}|${binding.sourceField}` : binding?.sourceType === "fixed" ? "fixed" : binding?.sourceType === "parameter" ? "workflow-input" : "";
           const matched = candidateOptions.find((item) => item.value === value);
@@ -962,7 +962,6 @@ function PrototypeInner() {
                 const next = rows.map((item, position) => position === index ? { ...item, key } : item);
                 setRows(next);
               }} />
-              {row.definition && !["Unknown", "Any"].includes(row.definition.type) && <small className="p2-field-type">{row.definition.type}{row.definition.cardinality === "many" ? "[]" : ""}</small>}
               {committed.includes(row.key) && fieldCopyButton(selectedId, direction, row.key, true)}
               {canEdit && field && direction === "inputs" && <SourcePicker id={`${id}-map-${index}`} field={row.key} value={value} options={candidateOptions} allowFixed={supportsFixedInput(field)} emptyLabel={boundaryNode && !field.required ? "从工作流输入取值" : undefined} allowEmpty={Boolean(binding)} onChange={(next) => map(index, row, next)} onPreview={setPreviewSource} />}
               {canEdit && <button type="button" className="p2-field-delete" aria-label={`删除${label} ${row.key || index + 1}`} onClick={() => setRows(rows.filter((_, position) => position !== index))}><Trash2 size={14} /></button>}
@@ -1080,7 +1079,7 @@ function PrototypeInner() {
             openDiagnosis("draft");
           }}><Bot size={18} />Diagnoser</button>
           <CapabilityDiscovery open={library} mode={libraryMode} candidates={activeCandidates} flows={activeFlows} sourceOperatorId={libraryMode === "operator" ? nodes.find((node) => node.id === (edges.find((edge) => edge.id === addContext?.edge)?.source ?? addContext?.source))?.data.operatorId : undefined} contextLabel={addContext?.edge ? "插入到当前连线" : addContext?.source ? `添加到 ${nodes.find((node) => node.id === addContext.source)?.data.label} 后` : undefined} onClose={() => setLibrary(false)} onMode={setLibraryMode} onAdd={addCandidate} onFork={forkFlow} />
-          {threeColumns && draft && <div className="p2-three-columns"><header><strong>输入 · 配置 · 输出对照</strong><button onClick={() => setThreeColumns(false)}><ArrowLeft size={15} />返回画布</button></header><div><section><h3>输入定义</h3><p>本次试跑数据统一在底部结果区查看。</p>{draftInputRows(draft).filter((row) => row.key).map((row, index) => <div className="p2-config-block" key={index}><label>{row.key}</label>{row.definition && !["Any", "Unknown"].includes(row.definition.type) && <small>{row.definition.type} · {row.definition.semanticType}</small>}<code>来源：{row.draftBinding?.sourceField ?? "未绑定"}</code></div>)}</section>{renderInspector(true)}<section><h3>输出定义</h3><p>以下为字段定义；实际产出见底部试跑结果。</p>{outputFields(draft).map((f) => <div className="p2-config-block" key={f.key}><label>{f.key}</label>{!["Any", "Unknown"].includes(f.type) && <small>{f.type}</small>}</div>)}</section></div></div>}
+          {threeColumns && draft && <div className="p2-three-columns"><header><strong>输入 · 配置 · 输出对照</strong><button onClick={() => setThreeColumns(false)}><ArrowLeft size={15} />返回画布</button></header><div><section><h3>输入定义</h3><p>本次试跑数据统一在底部结果区查看。</p>{draftInputRows(draft).filter((row) => row.key).map((row, index) => <div className="p2-config-block" key={index}><label>{row.key}</label><code>来源：{row.draftBinding?.sourceField ?? "未绑定"}</code></div>)}</section>{renderInspector(true)}<section><h3>输出定义</h3><p>以下为字段定义；实际产出见底部试跑结果。</p>{outputFields(draft).map((f) => <div className="p2-config-block" key={f.key}><label>{f.key}</label></div>)}</section></div></div>}
         </div>
         {dock !== "none" && <TrialDock height={dockHeight} setHeight={setDockHeight} maximized={dockMaximized} setMaximized={setDockMaximized} className={`${dock === "validation" ? "validation" : ""} ${library ? "with-library" : ""} ${selectedId && !threeColumns ? "with-inspector" : ""}`} expanded={expandedDock} onExpanded={(expanded) => { if (expanded) setLibrary(false); setExpandedDock(expanded); }}
           title={dock === "validation" ? `校验 · ${issues.length ? `${issues.length} 项待检查` : "通过"}` : dock === "setup" ? "试跑 · 样本准备" : dock === "history" ? "历史试跑" : viewedRun?.phase === "running" ? "试跑中" : viewedRun?.phase === "passed" ? "试跑完成" : "试跑未完成"}

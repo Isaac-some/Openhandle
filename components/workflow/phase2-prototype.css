@@ -348,7 +348,6 @@
 .p2-definition-row{padding:8px 0;border-bottom:1px solid #edf0f5}
 .p2-map-action,.p2-mapping-details button{color:#126cc3;font-size:12px}
 .p2-map-action{margin-left:auto;min-height:28px;padding:2px 5px;flex:none}
-.p2-field-type{white-space:nowrap;padding:2px 6px;background:#f2f4f7;border-radius:4px}
 .p2-mapping-source{display:grid;gap:3px;margin:4px 0;padding:7px 9px;border-radius:5px;background:#f3f6fa;font-size:12px;overflow-wrap:anywhere}
 .p2-mapping-source.invalid{background:#fff2f3;color:#a82936;border:1px solid #f3c1c5}
 .p2-mapping-source.invalid small{color:inherit}
