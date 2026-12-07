@@ -4,7 +4,7 @@ Question: Can the existing editor gain clearer guidance and better information h
 
 Current answer for review (2026-09-29): keep the generated configuration form vocabulary; distinguish source selection from fixed input names; derive connection mapping markers from saved bindings; keep operator outputs read-only and let the terminal node choose delivery fields; edit structured AI output in one schema configuration; keep the node library, configuration panel, and run details as floating surfaces.
 
-Route: /Openhandle/?prototype=phase2. In-memory only. Execution, diagnosis and publish are mock states. `control.transform` remains an edge relation and is excluded from add-node candidates.
+Current entry: `/Openhandle/`. Existing `?prototype=phase2` links open the same view. Execution, diagnosis and publish are mock states. The review entries below preserve earlier design decisions.
 
 ## 2026-10-21 算子用途检索与 Flow 复用
 

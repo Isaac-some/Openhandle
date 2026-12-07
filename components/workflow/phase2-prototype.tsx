@@ -1,8 +1,6 @@
 "use client";
 
-// Throwaway interaction prototype. One focused direction follows the user's
-// minimal-change brief. ?prototype=phase2 keeps the existing prototype intact.
-// No company source, production API, persistence, or real execution is used.
+// Interactive prototype. Trial execution, diagnosis and publishing use local simulations.
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent } from "react";
 import {
   Background, BackgroundVariant, BaseEdge, Controls, EdgeLabelRenderer, Handle,

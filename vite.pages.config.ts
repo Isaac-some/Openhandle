@@ -16,7 +16,6 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": projectRoot,
-      "next/image": path.join(projectRoot, "pages/next-image.tsx"),
     },
   },
   build: {

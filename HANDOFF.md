@@ -6,6 +6,8 @@
 > 权威仓库：https://github.com/Isaac-some/Openhandle
 > 正式环境：https://isaac-some.github.io/Openhandle/
 
+> 2026-12-07 更新。首页已统一为二期原型。第 5 至 7 节记录 2026-08-31 交接版本的实现和旧版浏览器数据取回方式。
+
 ## 1. 先说结论
 
 这是一个桌面端 Agent 工作流编排原型，用于验证真实算子元数据、字段映射、条件分流、表达式筛选、二路聚合、结束结局和数据守恒。它不是已接入生产 Batch 平台的正式产品。
@@ -28,7 +30,7 @@
 | [`HANDOFF.md`](./HANDOFF.md) | 恢复、架构、发布、迁移边界和已知问题 | 换电脑/换接手人时 |
 | [`app/data/operators.json`](./app/data/operators.json) | 54 个已启用业务算子快照 | 算子数据改动时 |
 | [`app/lib/workflow.ts`](./app/lib/workflow.ts) | 领域类型、控制节点、Flow、字段传播和校验规则 | 编排逻辑改动时 |
-| [`components/workflow/workflow-builder.tsx`](./components/workflow/workflow-builder.tsx) | 编排器状态、操作、本地持久化、模拟校验和主布局 | 主界面/状态改动时 |
+| [`components/workflow/phase2-prototype.tsx`](./components/workflow/phase2-prototype.tsx) | 当前原型的画布、节点配置、校验与模拟试跑入口 | 主界面改动时 |
 | [`.github/workflows/deploy-pages.yml`](./.github/workflows/deploy-pages.yml) | 正式 GitHub Pages 发布流程 | CI/发布改动时 |
 
 视觉参考 Figma：https://www.figma.com/design/vGPOgUc3wJqEcbLPgE05BB/%E6%89%B9%E6%AC%A1%E8%AF%A6%E6%83%85UI%E4%BC%98%E5%8C%96?node-id=242-2
@@ -97,49 +99,15 @@ cd Openhandle
 npm run dev:pages
 ```
 
-默认访问 `http://localhost:5173/Openhandle/`，以终端实际打印为准。此入口与正式 GitHub Pages 共用 `pages/main.tsx`、`WorkflowBuilder` 和 `app/globals.css`。
+默认访问 `http://localhost:5173/Openhandle/`，以终端实际打印为准。此入口与 GitHub Pages 共用 `pages/main.tsx`，默认打开二期原型。
 
 `npm run dev` 是 Vinext + OpenAI Sites + Cloudflare 兼容层入口，当前首页请求返回 HTTP 500，根因表现为 Vinext SSR 路径中 `ReferenceError: document is not defined`。不要用它做日常开发。
 
-## 4. 架构与数据流
+## 4. 当前原型入口
 
-```text
-app/data/operators.json
-        │
-        ▼
-app/lib/workflow.ts
-算子/控制节点/Flow、初始图、推荐、字段传播、静态校验
-        │
-        ▼
-components/workflow/workflow-builder.tsx
-React Flow 状态、编辑动作、草稿持久化、模拟校验/上线
-        ├─ operator-library.tsx：节点库
-        ├─ workflow-node.tsx / workflow-edge.tsx：画布节点和连线
-        ├─ inspector-panel.tsx：节点配置
-        ├─ connection-inspector.tsx：字段映射
-        └─ validation-run-panel.tsx：模拟素材校验
-```
-
-双入口、单一主界面：
-
-- `app/page.tsx` 是 Next/Vinext App Router 入口。
-- `pages/main.tsx` 是 GitHub Pages 静态入口。
-- 两者都渲染 `WorkflowBuilder`，并共用 `app/globals.css`。
-- `pages/next-image.tsx` 在 Pages 构建中替代 `next/image`。
-- 正式发布只使用 `vite.pages.config.ts` 和 `pages-dist/`。
-
-关键模块：
-
-| 路径 | 职责 |
-| --- | --- |
-| `app/lib/workflow.ts` | 领域类型、控制节点、Flow、初始图、推荐、字段传播、循环检查、聚合兼容和数据守恒 |
-| `workflow-builder.tsx` | 画布状态、操作历史、草稿、模拟校验/上线和主布局 |
-| `workflow-node.tsx` | 业务/控制/起止节点卡片、端口、具名出口和运行状态 |
-| `workflow-edge.tsx` | 连线、映射状态和中点反馈 |
-| `inspector-panel.tsx` | 节点配置、输入、字段来源和条件规则 |
-| `connection-inspector.tsx` | 出参/入参选择和错配信息 |
-| `operator-library.tsx` | 算子、Flow 和控制节点库 |
-| `validation-run-panel.tsx` | 模拟素材校验、人工回传和守恒结果 |
+- 本地 Pages 开发服务与线上 GitHub Pages 都使用 `pages/main.tsx`，直接渲染 `Phase2Prototype`。
+- Next/Vinext App Router 通过 `app/page.tsx` 渲染同一组件。正式发布使用 `vite.pages.config.ts` 和 `pages-dist/`。
+- `app/lib/workflow.ts` 提供共享的领域类型、算子、控制节点和 Flow 数据。二期的交互与组件索引见[界面设计规范](./docs/requirements/手动编排二期-界面设计规范.md)。
 
 ## 5. 已完成的进度
 
