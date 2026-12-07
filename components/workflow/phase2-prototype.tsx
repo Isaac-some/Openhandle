@@ -67,7 +67,7 @@ type PhaseEdge = Edge<{
   bridgeLane?: number;
   continuation?: boolean;
 }, "phase2">;
-type InspectorTab = "config" | "fields";
+type InspectorTab = "basic" | "advanced";
 const manualInputKey = "自定义工作流输入";
 function manualInputs(data?: PhaseData): OperatorField[] {
   const keys = data?.config[manualInputKey];
@@ -92,6 +92,8 @@ const modelNames: Record<string, string> = {
   "ai-platform.qwen_tmp1": "Qwen", "ai-platform.seedream.img2img": "Seedream",
 };
 const runtimeDefaults = { 超时时间: 600, 阶段并发: 128 };
+const isRateField = (key: string) => /qps|并发|concurrency/i.test(key);
+const isFieldList = (key: string) => /^(输入字段|输出字段|工作流输入字段)$/.test(key);
 function clone<T>(v: T): T { return JSON.parse(JSON.stringify(v)) as T; }
 function makeNode(operatorId: string, id: string, x: number, y: number, extra: Partial<PhaseData> = {}): PhaseNode {
   const op = getOperator(operatorId);
@@ -212,6 +214,11 @@ function getIssues(nodes: PhaseNode[], edges: PhaseEdge[]): Issue[] {
     Object.keys(n.data.mappings).filter((key) => !declaredKeys.has(key)).forEach((key) => {
       issues.push({ nodeId: n.id, field: key, message: `目标输入 ${key} 已不存在，请检查映射` });
     });
+    for (const [key, value] of Object.entries(n.data.config)) {
+      if (isRateField(key) && value !== "" && (!Number.isFinite(Number(value)) || Number(value) <= 0 || typeof value === "boolean" || Array.isArray(value))) {
+        issues.push({ nodeId: n.id, field: key, message: `请为 ${key} 填写大于 0 的数值` });
+      }
+    }
     getOperator(n.data.operatorId)?.config.filter((f) => f.required).forEach((f) => {
       if (n.data.config[f.key] === "" || n.data.config[f.key] === undefined) issues.push({ nodeId: n.id, field: f.key, message: `请填写 ${f.key}` });
     });
@@ -351,8 +358,8 @@ function ValidationReview({ nodes, edges, issues, onFocus, onRun, onAnalyze, onT
   return <div className="p2-validation-summary">
     <div className={`p2-validation-status ${issues.length ? "warning" : ""}`}><ShieldCheck size={19} /><strong>{issues.length ? `${issues.length} 项配置需要修复` : "配置检查通过"}</strong><span>字段定义已检查，实际值需试跑后查看</span><div className="p2-validation-actions">{issues.length > 0 && <Button variant="outline" onClick={onAnalyze}><Bot size={15} />AI 诊断并修复</Button>}<Button variant="outline" onClick={onRun} disabled={Boolean(issues.length)}>选择试跑输入</Button></div></div>
     {issues.map((issue, index) => <button className="p2-issue-row" key={`${issue.nodeId}-${index}`} onClick={() => onFocus(issue.nodeId, issue.field)}><AlertCircle size={15} /><strong>{nodes.find((node) => node.id === issue.nodeId)?.data.label}</strong><span>{issue.message}</span><ChevronRight size={15} /></button>)}
-    <div className="p2-validation-fields"><section><h3>开始节点输入字段</h3><div className="p2-check-fields">{nodes.filter((node) => node.data.operatorId === "control.start").flatMap((node) => outputFields(node.data).map((field) => <button key={`${node.id}-${field.key}`} onClick={() => onFocus(node.id, `outputs-${field.key}-row`, "fields")}>{field.key}</button>))}</div></section>
-    <section><h3>算子输出字段 <small>点击可查看节点配置</small></h3>{nodes.filter((node) => !node.data.readOnly && node.data.operatorId !== "control.start" && node.data.kind !== "result").map((node) => <div className="p2-node-output-row" key={node.id}><button className="p2-output-node" onClick={() => onFocus(node.id)}>{node.data.label}<ChevronRight size={12} /></button><div className="p2-check-fields">{deliverable(node).map((field) => <button key={field.key} title={`${node.data.label} · ${field.key}${field.type === "String" ? "" : ` · ${field.type}`}`} onClick={() => onFocus(node.id, `outputs-${field.key}-row`, "fields")}>{field.key.includes(".") ? field.key.split(".").slice(1).join(".") : field.key}</button>)}</div></div>)}</section></div>
+    <div className="p2-validation-fields"><section><h3>开始节点输入字段</h3><div className="p2-check-fields">{nodes.filter((node) => node.data.operatorId === "control.start").flatMap((node) => outputFields(node.data).map((field) => <button key={`${node.id}-${field.key}`} onClick={() => onFocus(node.id, `outputs-${field.key}-row`, "basic")}>{field.key}</button>))}</div></section>
+    <section><h3>算子输出字段 <small>点击可查看节点配置</small></h3>{nodes.filter((node) => !node.data.readOnly && node.data.operatorId !== "control.start" && node.data.kind !== "result").map((node) => <div className="p2-node-output-row" key={node.id}><button className="p2-output-node" onClick={() => onFocus(node.id)}>{node.data.label}<ChevronRight size={12} /></button><div className="p2-check-fields">{deliverable(node).map((field) => <button key={field.key} title={`${node.data.label} · ${field.key}${field.type === "String" ? "" : ` · ${field.type}`}`} onClick={() => onFocus(node.id, `outputs-${field.key}-row`, "basic")}>{field.key.includes(".") ? field.key.split(".").slice(1).join(".") : field.key}</button>)}</div></div>)}</section></div>
     {nodes.filter((node) => node.data.kind === "result").map((end) => {
       const options = upstreamOf(end.id, nodes, edges).flatMap((node) => deliverable(node).map((field) => ({ node, field, value: `${node.id}|${field.key}` })));
       const selected = deliverySelection(end, nodes, edges);
@@ -367,7 +374,7 @@ function PrototypeInner() {
   const [edges, setEdges, onEdgesChange] = useEdgesState<PhaseEdge>(initial.edges);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<PhaseData | null>(null);
-  const [inspectorTab, setInspectorTab] = useState<InspectorTab>("config");
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>("basic");
   const [fixedEditor, setFixedEditor] = useState<string | null>(null);
   const [draftChanged, setDraftChanged] = useState(false);
   const [pendingSelection, setPendingSelection] = useState<{ id: string | null } | null>(null);
@@ -380,8 +387,6 @@ function PrototypeInner() {
   const forkSequence = useRef(0);
   const [addContext, setAddContext] = useState<{ source?: string; edge?: string } | null>(null);
   const [previewSource, setPreviewSource] = useState<string | null>(null);
-  const [advanced, setAdvanced] = useState(false);
-  const [showRuntime, setShowRuntime] = useState(false);
   const [mappingOpen, setMappingOpen] = useState(false);
   const [inspectedEdge, setInspectedEdge] = useState<string | null>(null);
   const [aggregateRows, setAggregateRows] = useState<string[]>([]);
@@ -457,7 +462,7 @@ function PrototypeInner() {
     workspace, nodes, edges, selectedId, draft, draftChanged, revision, saved,
     history: history.current, future: future.current, historyCounts, viewport: getViewport(),
     run, runHistory, viewedRunId, runNodeId, dock, expandedDock, dockHeight, dockMaximized, diagnosis, diagnoses, diagnosisReferences, diagnosisOpen,
-    diagnoserEnabled, lastRepair, aggregateRows, advanced, previewSource,
+    diagnoserEnabled, lastRepair, aggregateRows, inspectorTab, previewSource,
     sampleInput, trialSample, failureDemo,
   });
   const workspaces = useRef<Record<string, ReturnType<typeof rememberWorkspace>>>({});
@@ -475,9 +480,9 @@ function PrototypeInner() {
     setRun(previous.run); setRunHistory(previous.runHistory); setViewedRunId(previous.viewedRunId); setRunNodeId(previous.runNodeId); setDock(previous.dock); setExpandedDock(previous.expandedDock); setDockHeight(previous.dockHeight); setDockMaximized(previous.dockMaximized);
     setDiagnosis(previous.diagnosis); setDiagnoses(previous.diagnoses); setDiagnosisReferences(previous.diagnosisReferences);
     setDiagnosisOpen(previous.diagnosisOpen); setDiagnoserEnabled(previous.diagnoserEnabled); setLastRepair(previous.lastRepair);
-    setAggregateRows(previous.aggregateRows); setAdvanced(previous.advanced); setPreviewSource(previous.previewSource);
+    setAggregateRows(previous.aggregateRows); setInspectorTab(previous.inspectorTab); setPreviewSource(previous.previewSource);
     setSampleInput(previous.sampleInput); setTrialSample(previous.trialSample); setSamplePreview(null); setFailureDemo(previous.failureDemo);
-    setInspectorTab("config"); setFixedEditor(null); setShowRuntime(false);
+    setFixedEditor(null);
     setLibrary(false); setThreeColumns(false); setMappingOpen(false); setPendingSelection(null); setPublishOpen(false);
     requestAnimationFrame(() => setViewport(previous.viewport));
     setNotice("已恢复草稿及未保存配置；修改版仍保留在当前页面");
@@ -498,7 +503,7 @@ function PrototypeInner() {
       setRevision(1); setSaved(false); history.current = []; future.current = []; setHistoryCounts({ undo: 0, redo: 0 });
       setRun(null); setRunHistory([]); setViewedRunId(null); setTrialSample(null); setSampleInput(""); setSamplePreview(null); setRunNodeId(""); setDock("none"); setExpandedDock(false); setDockHeight(320); setDockMaximized(false);
       setDiagnosis(null); setDiagnoses({}); setDiagnosisReferences({}); setDiagnosisOpen(false); setLastRepair(null);
-      setAggregateRows([]); setAdvanced(false); setPreviewSource(null);
+      setAggregateRows([]); setPreviewSource(null);
       setLibrary(false); setThreeColumns(false); setMappingOpen(false); setPendingSelection(null); setAddContext(null);
       setNotice(`已从 ${resolved.flow.version} 创建独立草稿，建议改动未自动应用；原草稿完整保留`);
       requestAnimationFrame(() => fitView({ nodes: nextNodes.map((node) => ({ id: node.id })), padding: 0.25, maxZoom: 1 }));
@@ -517,12 +522,12 @@ function PrototypeInner() {
   const changed = () => { setRevision((v) => v + 1); setSaved(false); };
   const capture = () => { history.current.push(clone({ nodes, edges })); future.current = []; setHistoryTick((v) => v + 1); setHistoryCounts({ undo: history.current.length, redo: 0 }); };
   const choose = (id: string | null, currentNodes = nodes) => {
-    setSelectedId(id); setShowRuntime(false); setDraft(id ? clone(currentNodes.find((n) => n.id === id)!.data) : null);
-    setDraftChanged(false); setFixedEditor(null); setAdvanced(false); setPreviewSource(null); setAggregateRows(String(id ? currentNodes.find((n) => n.id === id)?.data.config["聚合字段"] ?? "" : "").split(",").filter(Boolean));
+    setSelectedId(id); setDraft(id ? clone(currentNodes.find((n) => n.id === id)!.data) : null);
+    setDraftChanged(false); setFixedEditor(null); setPreviewSource(null); setAggregateRows(String(id ? currentNodes.find((n) => n.id === id)?.data.config["聚合字段"] ?? "" : "").split(",").filter(Boolean));
   };
   const requestChoose = (id: string | null) => {
     if (id === selectedId) return;
-    if (draftChanged) { setPendingSelection({ id }); return; } setInspectorTab("config"); choose(id);
+    if (draftChanged) { setPendingSelection({ id }); return; } setInspectorTab("basic"); choose(id);
   };
   const assembledDraft = () => {
     if (!draft) return null;
@@ -597,7 +602,7 @@ function PrototypeInner() {
     const nextEdges = currentEdge ? [...edges.filter((e) => e.id !== currentEdge.id), makeEdge(currentEdge.source, id, { sourceHandle: currentEdge.sourceHandle }), makeEdge(id, currentEdge.target, { targetHandle: currentEdge.targetHandle })] : sourceNode ? [...edges, makeEdge(sourceNode.id, id)] : edges;
     setNodes(nextNodes); setEdges(nextEdges); changed(); setNotice("节点已添加；请检查输入来源。可撤销添加与接线。");
     if (!dropPosition) {
-      setInspectorTab("config"); choose(id, nextNodes); setLibrary(false);
+      setInspectorTab("basic"); choose(id, nextNodes); setLibrary(false);
       window.setTimeout(() => setCenter(pos.x + 80, pos.y + 55, { zoom: Math.min(getZoom(), 1), duration: 220 }), 80);
     }
 
@@ -655,9 +660,10 @@ function PrototypeInner() {
     n.type = "phase2"; n.style = undefined; n.data.expanded = false; n.selected = false;
     setNodes([...nodes, n]); choose(n.id, [...nodes, n]); changed();
   };
-  const focusNode = (id: string, field?: string, tab: InspectorTab = "config") => {
+  const focusNode = (id: string, field?: string, tab?: InspectorTab) => {
     const n = nodes.find((x) => x.id === id); if (!n) return;
-    if (tab === "config" && field && inputFields(n.data).some((input) => input.key === field)) { tab = "fields"; field += "-row"; }
+    if (field && inputFields(n.data).some((input) => input.key === field)) { tab = "basic"; field += "-row"; }
+    tab ??= field && field !== "交付字段" && !isRateField(field) ? "advanced" : "basic";
     if (id !== selectedId && draftChanged) { setNotice("请先保存当前节点配置，再定位节点"); return; }
     if (id !== selectedId) choose(id);
     setInspectorTab(tab);
@@ -896,7 +902,7 @@ function PrototypeInner() {
   });
   const bridgeEdges: PhaseEdge[] = [...connections.values()].map((mappings, index) => {
     const { sourceId, targetId, input } = mappings[0];
-    return { id: `mapping:${JSON.stringify([sourceId, targetId])}`, source: sourceId, target: targetId, type: "phase2", selectable: false, focusable: false, data: { bridgeLane: index % 3, mappings, onMap: () => { setThreeColumns(false); focusNode(targetId, `${input}-row`, "fields"); } } };
+    return { id: `mapping:${JSON.stringify([sourceId, targetId])}`, source: sourceId, target: targetId, type: "phase2", selectable: false, focusable: false, data: { bridgeLane: index % 3, mappings, onMap: () => { setThreeColumns(false); focusNode(targetId, `${input}-row`, "basic"); } } };
   });
 
 
@@ -908,6 +914,25 @@ function PrototypeInner() {
   };
   const renderInspector = (wide = false) => {
     if (!draft || !selectedId) return null;
+    const rateFields = op?.config.filter((field) => isRateField(field.key)) ?? [];
+    const rateGroup = op?.kind === "handler" && <section className="p2-runtime">
+      <h3>QPS / 并发</h3>
+      {rateFields.map(renderConfigField)}
+      {(["阶段QPS", "阶段并发"] as const).filter((key) => !rateFields.some((field) =>
+        key === "阶段QPS" ? /qps/i.test(field.key) : /并发|concurrency/i.test(field.key),
+      )).map((key) => <div className="p2-config-block" key={key}>
+        <label htmlFor={`p2-field-${key}`}>{key}</label>
+        <Input id={`p2-field-${key}`} type="number" min={1} step={1} readOnly={draft.readOnly}
+          placeholder="沿用算子预设"
+          value={String(draft.config[key] ?? (key === "阶段并发" ? runtimeDefaults.阶段并发 : ""))}
+          onChange={(event) => config(key, event.target.value === "" ? "" : Number(event.target.value))} />
+      </div>)}
+    </section>;
+    const tabs = <nav className="p2-inspector-tabs" aria-label="节点配置">
+      <button type="button" aria-current={inspectorTab === "basic" ? "page" : undefined} onClick={() => setInspectorTab("basic")}>基础配置</button>
+      <button type="button" aria-current={inspectorTab === "advanced" ? "page" : undefined} onClick={() => setInspectorTab("advanced")}>高级配置</button>
+    </nav>;
+
     const displayNodes = nodes.map((node) => node.id === selectedId ? { ...node, data: draft } : node);
     const sourceNodes = upstreamOf(selectedId, displayNodes, edges);
     const deliveryFields = sourceNodes.flatMap((node) => availableOutputFields(node.id, displayNodes, edges).map((field) => ({ node, field, value: `${node.id}|${field.key}` })));
@@ -981,30 +1006,29 @@ function PrototypeInner() {
     };
     return <aside className={`p2-inspector ${wide ? "wide" : ""}`} aria-label="节点配置抽屉">
     <header><button aria-label="关闭节点配置" onClick={() => { if (wide) setThreeColumns(false); else requestChoose(null); }}><X size={20} /></button><div><strong>{draft?.label}</strong>{draft?.purpose && <small>{draft.operatorId}</small>}</div><button className="p2-expand-button" aria-label="展开输入配置输出对照" title="展开输入／配置／输出" onClick={() => { setThreeColumns(true); setLibrary(false); setExpandedDock(false); }}><Maximize2 size={16} /></button></header>
-    <nav className="p2-inspector-tabs" aria-label="节点详情">
-      {([["config", "节点配置"], ["fields", "输入 / 输出"]] as const).map(([tab, label]) => <button key={tab} aria-current={inspectorTab === tab ? "page" : undefined} onClick={() => { setInspectorTab(tab); }}>{label}</button>)}
-    </nav>
+    {tabs}
     <div className="p2-inspector-scroll" key={inspectorTab}>
-      {inspectorTab === "fields" && <section className="p2-mapping-definitions">
+      {draft.readOnly && <div className="p2-callout">Flow 内部步骤只读 · 配置来自引用版本</div>}
+      {missing.length > 0 && !draft?.readOnly && <div className="p2-inspector-issues"><button className="p2-incomplete" onClick={() => { const field = missing[0].field; if (field && inputFields(draft).some((item) => item.key === field)) focusNode(selectedId, `${field}-row`, "basic"); else focusNode(selectedId, field); }}><AlertCircle size={15} /><span>{missing.length} 项待检查 · 点击定位</span><ChevronRight size={14} /></button><Button variant="outline" size="sm" onClick={() => { if (draftChanged) { setNotice("请先保存当前配置，再诊断对应报错"); return; } openDiagnosis("validation"); }}><Bot size={15} />AI 诊断并修复</Button></div>}
+      {inspectorTab === "basic" && <section className="p2-mapping-definitions">
         {draft.operatorId === "control.start" ? renderFieldRows("outputs", true) : <>
           {renderFieldRows("inputs")}
           {draft.kind !== "result" && renderFieldRows("outputs")}
         </>}
-        {draftFieldError && <p role="alert" className="p2-error">{draftFieldError}</p>}
-      </section>}
-      {inspectorTab === "config" && <>
-      {draft?.readOnly && <div className="p2-callout">Flow 内部步骤只读 · 配置来自引用版本</div>}
-        {missing.length > 0 && !draft?.readOnly && <div className="p2-inspector-issues"><button className="p2-incomplete" onClick={() => { const field = missing[0].field; if (field && inputFields(draft).some((item) => item.key === field)) focusNode(selectedId, `${field}-row`, "fields"); else focusNode(selectedId, field); }}><AlertCircle size={15} /><span>{missing.length} 项待检查 · 点击定位</span><ChevronRight size={14} /></button><Button variant="outline" size="sm" onClick={() => { if (draftChanged) { setNotice("请先保存当前配置，再诊断对应报错"); return; } openDiagnosis("validation"); }}><Bot size={15} />AI 诊断并修复</Button></div>}
         {draft?.flowId && <div className="p2-flow-details"><h3>整组工作流 <span className="p2-tag">{draft.source === "custom" ? "用户工作流" : "研发发布"}</span></h3><p>{getFlow(draft)?.description}</p><code>{draft.flowId} · {draft.flowVersion}</code>{getFlow(draft)?.nodes.map((s, i) => <div key={s.key}><span>{i + 1}</span><strong>{getOperator(s.operatorId)?.name ?? s.operatorId}</strong><code>{s.operatorId}</code></div>)}<Button variant="outline" onClick={() => expandFlow(selectedId!)}>{draft.expanded ? "收起" : "展开"}组内步骤</Button></div>}
         {draft.operatorId === "control.start" && <section><button className="p2-dashed-add" onClick={() => validateDraft()}><FileCheck2 size={15} />校验工作流输入</button></section>}
-        {draft.kind !== "result" && <button className="p2-open-fields" onClick={() => setInspectorTab("fields")}>配置输入 / 输出<ChevronRight size={14} /></button>}
-        {draft.operatorId === "control.result" ? <section><h3>流程交付字段</h3><p className="p2-field-help">取消选择只会从流程最终结果中移除字段，不会删除节点产出；之后可重新勾选。</p><div className="p2-delivery-list">{deliveryFields.map(({ node, field, value }) => <label key={value}><input type="checkbox" checked={configuredDelivery.includes(value)} onChange={(event) => setDelivery(value, event.target.checked)} /><span><strong>{node.data.label}<span className="p2-source-divider">输出</span><code>{field.key}</code></strong><small>{field.type}</small></span></label>)}{configuredDelivery.filter((value) => !deliveryFields.some((option) => option.value === value)).map((value) => <label className="invalid" key={value}><input type="checkbox" checked onChange={() => setDelivery(value, false)} /><span><strong>来源已失效 · {value.split("|").slice(1).join("|")}</strong><small>移除失效交付引用</small></span></label>)}{deliveryFields.length === 0 && <small>上游还没有可交付字段。</small>}</div></section> : null}
+        {draft.operatorId === "control.result" ? <section><h3>流程交付字段</h3><p className="p2-field-help">取消选择只会从流程最终结果中移除字段，不会删除节点产出；之后可重新勾选。</p><div className="p2-delivery-list">{deliveryFields.map(({ node, field, value }) => <label key={value}><input type="checkbox" checked={configuredDelivery.includes(value)} onChange={(event) => setDelivery(value, event.target.checked)} /><span><strong>{node.data.label}<span className="p2-source-divider">输出</span><code>{field.key}</code></strong>{field.type !== "String" && <small>{field.type}</small>}</span></label>)}{configuredDelivery.filter((value) => !deliveryFields.some((option) => option.value === value)).map((value) => <label className="invalid" key={value}><input type="checkbox" checked onChange={() => setDelivery(value, false)} /><span><strong>来源已失效 · {value.split("|").slice(1).join("|")}</strong><small>移除失效交付引用</small></span></label>)}{deliveryFields.length === 0 && <small>上游还没有可交付字段。</small>}</div></section> : null}
+        {rateGroup}
+        {draftFieldError && <p role="alert" className="p2-error">{draftFieldError}</p>}
+      </section>}
+      {inspectorTab === "advanced" && <>
+
         {!draft?.flowId && !draft?.readOnly && <>
-          {op?.config.filter((f) => !/超时|阶段QPS|阶段并发|自动重命名|跳过/.test(f.key)).map(renderConfigField)}
+          {op?.config.filter((f) => !isRateField(f.key) && !isFieldList(f.key) && !/自动重命名|跳过/.test(f.key)).map(renderConfigField)}
           {draft?.operatorId === "phase2.ratio" && <><div className="p2-config-block"><label>分支数</label><select value={Number(draft.config["分支数"] ?? 2)} onChange={(e) => config("分支数", Number(e.target.value))}>{[2, 3, 4, 5].map((v) => <option key={v}>{v}</option>)}</select></div>{Array.from({ length: Number(draft.config["分支数"] ?? 2) }, (_, i) => renderConfigField({ key: `分支${i + 1}比例`, type: "Int" }))}<p>比例合计需为 100%，按实际到达数据分配</p></>}
           {draft?.operatorId === "control.condition" && <section><h3>有序条件分流</h3><p>从上到下首条命中</p>{getConditionRules(draft.config).map((r, i) => <div key={r.id} className="p2-config-block"><label>{i + 1}. {r.label}</label><Textarea aria-label={r.label} value={r.expression} onChange={(e) => updateDraft((d) => ({ ...d, config: { ...d.config, 分流规则: getConditionRules(d.config).map((x) => x.id === r.id ? { ...x, expression: e.target.value } : x) } }))} /></div>)}<div className="p2-callout">Else · 承接未命中条件的数据</div></section>}
-          {op?.kind === "handler" && <section className="p2-runtime"><button className="p2-section-toggle" aria-expanded={showRuntime} onClick={() => setShowRuntime(!showRuntime)}><span>运行参数 <small>超时与并发</small></span>{showRuntime ? <ChevronUp size={15} /> : <ChevronDown size={15} />}</button>{showRuntime && <><p className="p2-field-help">QPS 按算子预设阈值控制，此处无需重复配置。</p>{op.config.filter((f) => /超时|阶段并发/.test(f.key)).map(renderConfigField)}{Object.entries(runtimeDefaults).filter(([key]) => !op.config.some((f) => f.key.startsWith(key))).map(([key, value]) => <div className="p2-config-block" key={key}><label htmlFor={`p2-field-${key}`}>{key}</label><Input id={`p2-field-${key}`} type="number" min={1} value={String(draft.config[key] ?? value)} onChange={(event) => config(key, event.target.value === "" ? "" : Number(event.target.value))} /></div>)}</>}</section>}
-          {draft.operatorId !== "control.start" && draft.kind !== "result" && <section><button className="p2-section-toggle" aria-expanded={advanced} onClick={() => setAdvanced(!advanced)}><span>高级设置 <small>跳过算子</small></span>{advanced ? <ChevronUp size={15} /> : <ChevronDown size={15} />}</button>{advanced && <><div className="p2-config-block"><label>跳过算子</label><Switch label="跳过算子" value={Boolean(draft.config["跳过"])} onChange={(value) => config("跳过", value)} /><small>启用后跳过本节点；已有下游来源仍需校验。</small></div></>}</section>}
+          {op?.kind === "handler" && !op.config.some((field) => /超时/.test(field.key)) && <div className="p2-config-block"><label htmlFor="p2-field-超时时间">超时时间</label><Input id="p2-field-超时时间" type="number" min={1} value={String(draft.config["超时时间"] ?? runtimeDefaults.超时时间)} onChange={(event) => config("超时时间", event.target.value === "" ? "" : Number(event.target.value))} /></div>}
+          {draft.operatorId !== "control.start" && draft.kind !== "result" && <section><div className="p2-config-block"><label>跳过算子</label><Switch label="跳过算子" value={Boolean(draft.config["跳过"])} onChange={(value) => config("跳过", value)} /><small>启用后跳过本节点；已有下游来源仍需校验。</small></div></section>}
           {["control.aggregate", "phase2.merge"].includes(draft.operatorId) && <section><div className="p2-section-label blue">聚合字段 <small>{aggregateRows.length} 项</small></div>{aggregateRows.map((v, i) => <div key={i} className="p2-form-row"><Input aria-label={`聚合字段${i + 1}`} placeholder="字段名" value={v} onChange={(e) => { setAggregateRows((rows) => rows.map((x, j) => j === i ? e.target.value : x)); setDraftChanged(true); }} /><button aria-label="删除聚合字段" onClick={() => { setAggregateRows((rows) => rows.filter((_, j) => j !== i)); setDraftChanged(true); }}><X size={14} /></button></div>)}<button className="p2-dashed-add" onClick={() => { setAggregateRows([...aggregateRows, ""]); setDraftChanged(true); }}><Plus size={17} />新增聚合字段</button></section>}
         </>}
         {op?.description && <p className="p2-purpose-copy">{op.description}</p>}
@@ -1109,11 +1133,11 @@ function PrototypeInner() {
         if (revision !== context.revision) { setNotice("当前记录已成为历史快照，请在本对话的问题点与证据中查看当时的报错"); return; }
         setDock("validation"); setExpandedDock(true); setLibrary(false);
       }}
-      onFocus={(id, field) => { const node = nodes.find((item) => item.id === id); if (!node) { setNotice("该节点已从当前草稿移除，请对照诊断快照排查"); return; } if (field && referenceFields(node.data).inputs.includes(field)) focusNode(id, `${field}-row`, "fields"); else focusNode(id, field); }}
+      onFocus={(id, field) => { const node = nodes.find((item) => item.id === id); if (!node) { setNotice("该节点已从当前草稿移除，请对照诊断快照排查"); return; } if (field && referenceFields(node.data).inputs.includes(field)) focusNode(id, `${field}-row`, "basic"); else focusNode(id, field); }}
       onApply={applyRepair} onRetry={retryRepairTrial} onUndo={undoRepair} onNotice={setNotice} currentSample={trialSample} trialRuns={trialEntries} onViewTrial={(id, nodeId) => { viewTrial(id); if (nodeId) setRunNodeId(nodeId); }} onViewSample={setSamplePreview} />))}
     <footer className="p2-status-footer"><span>当前项目 · 用户工作流草稿</span><span>复制节点引用：选中节点后 Ctrl/Cmd+C　缩放：滚轮</span></footer>
     {notice && <div className="p2-toast" role="status"><Info size={16} />{notice}</div>}
-    {pendingSelection && <Modal title="当前节点配置尚未保存" onClose={() => setPendingSelection(null)}><p>切换节点前，保留或放弃本次修改。</p><footer><Button variant="outline" onClick={() => setPendingSelection(null)}>继续编辑</Button><Button variant="outline" onClick={() => { choose(pendingSelection.id); setInspectorTab("config"); setPendingSelection(null); }}>放弃修改</Button><Button onClick={() => { if (draftFieldError) { setNotice(draftFieldError); return; } const nextNodes = nodes.map((n) => n.id === selectedId && draft ? { ...n, data: clone(assembledDraft()!) } : n); capture(); setNodes(nextNodes); changed(); choose(pendingSelection.id, nextNodes); setInspectorTab("config"); setPendingSelection(null); }}>保存并切换</Button></footer></Modal>}
+    {pendingSelection && <Modal title="当前节点配置尚未保存" onClose={() => setPendingSelection(null)}><p>切换节点前，保留或放弃本次修改。</p><footer><Button variant="outline" onClick={() => setPendingSelection(null)}>继续编辑</Button><Button variant="outline" onClick={() => { choose(pendingSelection.id); setInspectorTab("basic"); setPendingSelection(null); }}>放弃修改</Button><Button onClick={() => { if (draftFieldError) { setNotice(draftFieldError); return; } const nextNodes = nodes.map((n) => n.id === selectedId && draft ? { ...n, data: clone(assembledDraft()!) } : n); capture(); setNodes(nextNodes); changed(); choose(pendingSelection.id, nextNodes); setInspectorTab("basic"); setPendingSelection(null); }}>保存并切换</Button></footer></Modal>}
     {mappingOpen && <Modal title="连线与字段来源" onClose={() => setMappingOpen(false)}><p>灰色连线表示执行顺序。需要读取上游输出时，到目标节点的「输入 / 输出」中设置映射。</p><p>同名输出按来源节点分别保留。类型或结构不匹配时，请由研发核对并处理；系统校验通过不代表已经确认数据符合业务用途。</p><footer><Button variant="outline" onClick={() => { const edge = edges.find((e) => e.id === inspectedEdge); if (edge && !nodes.find((n) => n.id === edge.target)?.data.readOnly) { setMappingOpen(false); focusNode(edge.target); } }}>配置目标节点</Button><Button variant="outline" disabled={Boolean(nodes.find((n) => n.id === edges.find((e) => e.id === inspectedEdge)?.target)?.data.readOnly)} onClick={() => { capture(); setEdges((es) => es.filter((e) => e.id !== inspectedEdge)); changed(); setMappingOpen(false); setNotice("连线已删除，可撤销；请检查输入绑定"); }}>删除连线</Button><Button onClick={() => setMappingOpen(false)}>返回画布</Button></footer></Modal>}
     {publishOpen && <Modal title="上线固定版本" onClose={() => setPublishOpen(false)}><p>上线将固定当前草稿内容，后续修改继续保留为草稿。</p><div className="p2-callout">当前草稿 {revision} · 基础检查通过</div><footer><Button variant="outline" onClick={() => setPublishOpen(false)}>返回编排</Button><Button onClick={() => { setPublishOpen(false); setNotice("上线服务尚未连接，当前草稿已保留"); }}>确认上线</Button></footer></Modal>}
   </div>;

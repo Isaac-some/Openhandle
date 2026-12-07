@@ -409,7 +409,6 @@
 .p2-field-delete:hover{background:#fff1f2}
 .p2-name-row .p2-map-action{margin-left:0}
 .p2-derived-field{margin:8px 0}
-.p2-open-fields{display:flex;align-items:center;gap:5px;color:#126cc3;font-size:13px;margin:0 0 14px}
 .p2-edge-continuation{pointer-events:none}
 .p2-canvas .react-flow__edgelabel-renderer{z-index:3}
 .p2-edge-plus:focus-visible,.p2-node-plus:focus-visible{opacity:1}
