@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDiagnosisFollowUp, addReportedProblems, checkOutputRequirement, createDiagnosisResult, diagnoseMissingOutput, diagnosisSummary, type DiagnosisContext } from "./prototype-diagnosis";
+import { addDiagnosisFollowUp, addReportedProblems, createDiagnosisResult, diagnosisSummary, type DiagnosisContext } from "./prototype-diagnosis";
 
 const trial: DiagnosisContext = {
   id: "trial-1", source: "trial", revision: 3, recordedAt: "14:20:00", phase: "failed", inputCount: 2,
@@ -44,21 +44,6 @@ describe("prototype diagnosis record", () => {
     expect(next.followups).toHaveLength(1);
     expect(diagnosisSummary(trial, next)).toContain("追问：应当补充哪条样本？");
     expect(() => addDiagnosisFollowUp({ ...trial, id: "trial-2" }, next, "继续")).toThrow("诊断上下文不一致");
-  });
-
-  it("checks a business field independently from execution success and proposes a frozen config change", () => {
-    const column = { key: "summary", type: "String", required: true, description: "" };
-    const config = { AI输出结构: JSON.stringify([column]) };
-    const context: DiagnosisContext = {
-      ...trial, phase: "passed", issues: [],
-      nodes: [{ id: "ai", label: "理解视频", outputRoot: "gemini_output", config }],
-      executions: { ai: { nodeId: "ai", status: "succeeded", inputs: {}, config, outputs: { gemini_output: { summary: "内容" } } } },
-    };
-    const result = diagnoseMissingOutput(context, createDiagnosisResult(context), "输出必须包含 title 字段")!;
-    expect(result.configuration_plan?.changes[0]).toMatchObject({ before: config.AI输出结构, beforeLabel: "summary", afterLabel: "summary、title" });
-    expect(checkOutputRequirement(result.output_requirement!, context.executions!.ai).passed).toBe(false);
-    expect(checkOutputRequirement(result.output_requirement!, { ...context.executions!.ai, outputs: { gemini_output: { title: "   " } } }).passed).toBe(false);
-    expect(checkOutputRequirement(result.output_requirement!, { ...context.executions!.ai, outputs: { gemini_output: { title: "本条标题" } } }).passed).toBe(true);
   });
 
   it("supports validation without an execution and does not invent output evidence", () => {

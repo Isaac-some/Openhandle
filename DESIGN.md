@@ -54,6 +54,9 @@ components:
 
 # Design System: Agent Workflow Builder
 
+
+二期手动编排以[手动编排二期界面设计规范](docs/requirements/手动编排二期-界面设计规范.md)为准。本文保留早期工作台的设计记录。
+
 ## Overview
 
 **Creative North Star: “明亮的运行控制台”**

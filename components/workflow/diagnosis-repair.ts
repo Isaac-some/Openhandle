@@ -1,10 +1,10 @@
-import { fieldsCompatible, type FieldMapping, type OperatorField, type WorkflowConfigValue } from "../../app/lib/workflow";
+import type { FieldMapping, OperatorField, WorkflowConfigValue } from "../../app/lib/workflow";
 import type { NodeReferenceIcon } from "./node-reference";
 import type { DiagnosisContext } from "./prototype-diagnosis";
-import { outputShapeErrors, type OutputShapeField } from "./output-schema";
+import { mappingFieldsCompatible } from "./input-mapping";
 
 export type DiagnosisNodeSnapshot = {
-  id: string; label: string; operatorId?: string; outputRoot?: string; icon?: NodeReferenceIcon; readOnly?: boolean;
+  id: string; label: string; operatorId?: string; icon?: NodeReferenceIcon; readOnly?: boolean;
   config?: Record<string, WorkflowConfigValue>; mappings?: Record<string, FieldMapping>;
   inputs?: OperatorField[]; fields?: { inputs?: string[]; outputs?: string[]; csv?: string[] };
   sources?: { nodeId: string; nodeLabel: string; field: OperatorField; direct: boolean }[];
@@ -30,7 +30,7 @@ export function createConfigurationPlan(context: DiagnosisContext): Configuratio
     const input = node.inputs?.find((field) => field.key === issue.field);
     const binding = node.mappings?.[issue.field];
     if (input && binding?.sourceType === "upstream") {
-      const compatible = node.sources?.filter((source) => source.field.key === input.key && source.field.type === input.type && source.field.cardinality === input.cardinality && fieldsCompatible(source.field, input)) ?? [];
+      const compatible = node.sources?.filter((source) => source.field.key === input.key && mappingFieldsCompatible(source.field, input)) ?? [];
       const direct = compatible.filter((source) => source.direct);
       const candidates = direct.length ? direct : compatible;
       if (candidates.length !== 1) continue;
@@ -42,24 +42,7 @@ export function createConfigurationPlan(context: DiagnosisContext): Configuratio
         afterLabel: `${source.nodeLabel} → ${source.field.key}`,
         reason: "原绑定字段已失效；现有可达上游中，存在唯一同名且类型兼容的直接来源。仅修改入参绑定，不改变流程连线。" });
     }
-    if (issue.field === "AI输出结构" && typeof node.config?.["AI输出结构"] === "string") {
-      try {
-        const before = node.config["AI输出结构"];
-        const shape: OutputShapeField[] = JSON.parse(before);
-        if (!Array.isArray(shape) || !shape.length) continue;
-        const seen = new Set<string>();
-        const next = shape.map((field, index) => {
-          const base = /^[A-Za-z_][A-Za-z0-9_]*$/.test(field.key) ? field.key : `field_${index + 1}`;
-          let key = base; let suffix = 2;
-          while (seen.has(key)) key = `${base}_${suffix++}`;
-          seen.add(key); return { ...field, key };
-        });
-        if (outputShapeErrors(next).length || same(shape, next)) continue;
-        changes.push({ nodeId: node.id, nodeLabel: node.label, section: "config", key: "AI输出结构", before, after: JSON.stringify(next),
-          beforeLabel: shape.map((field) => field.key || "空列名").join("、"), afterLabel: next.map((field) => field.key).join("、"),
-          reason: "修正为空、重复或不合法的列名。改名可能影响下游引用，应用后重新校验；请确认列名符合业务含义。" });
-      } catch { /* Unrecognised configuration requires evidence/manual review, not a guessed repair. */ }
-    }
+
   }
   return { id: `${context.id}-configuration`, recordId: context.id, baseRevision: context.revision, changes };
 }

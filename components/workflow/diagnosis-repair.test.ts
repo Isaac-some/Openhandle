@@ -46,14 +46,10 @@ describe("configuration-only diagnosis repair", () => {
     expect(nodes[0].data.mappings.vid.sourceField).toBe("missing");
   });
 
-  it("only repairs expressible output-column naming and keeps the before/after preview", () => {
+  it("does not propose edits to the retired output-column configuration", () => {
     const { context } = example();
     context.nodes[1].config = { AI输出结构: JSON.stringify([{ key: "title", type: "String", required: true, description: "标题" }, { key: "title", type: "String", required: true, description: "另一个字段" }]) };
     context.issues = [{ nodeId: "transfer", field: "AI输出结构", message: "重复列名" }];
-    const plan = createConfigurationPlan(context);
-    expect(plan.changes[0].beforeLabel).toBe("title、title");
-    expect(plan.changes[0].afterLabel).toBe("title、title_2");
-    context.nodes[1].readOnly = true;
-    expect(createConfigurationPlan(context).changes).toHaveLength(0);
+    expect(createConfigurationPlan(context).changes).toEqual([]);
   });
 });

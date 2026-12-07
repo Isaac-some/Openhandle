@@ -6,10 +6,10 @@ import { Check, Layers, Search, X } from "lucide-react";
 
 export type SourceOption = { value: string; nodeId: string; nodeLabel: string; field: string; type: string; compatible: boolean };
 
-export function SourcePicker({ id, field, value, options, onChange, onPreview, allowFixed, allowEmpty }: {
+export function SourcePicker({ id, field, value, options, onChange, onPreview, allowFixed, allowEmpty, emptyLabel }: {
   id: string; field: string; value: string; options: SourceOption[];
   onChange: (value: string) => void; onPreview: (id: string | null) => void;
-  allowFixed: boolean; allowEmpty: boolean;
+  allowFixed: boolean; allowEmpty: boolean; emptyLabel?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -38,7 +38,7 @@ export function SourcePicker({ id, field, value, options, onChange, onPreview, a
     group.push(option);
     groups.set(option.nodeId, group);
   }
-  const keys = [...filtered.filter((option) => option.compatible).map((option) => option.value), ...(allowFixed ? ["fixed"] : []), ...(allowEmpty ? [""] : [])];
+  const keys = [...filtered.filter((option) => option.compatible).map((option) => option.value), ...(allowFixed ? ["fixed"] : []), ...(emptyLabel ? ["workflow-input"] : []), ...(allowEmpty ? [""] : [])];
   const optionId = (key: string) => `${id}-option-${encodeURIComponent(key)}`;
   const close = () => { setOpen(false); onPreview(null); };
   const show = () => {
@@ -101,7 +101,7 @@ export function SourcePicker({ id, field, value, options, onChange, onPreview, a
           </button>)}
         </div>)}
         {!filtered.length && <p>没有匹配的上游字段</p>}
-        {(allowFixed || allowEmpty) && <div className="p2-source-actions">{allowFixed && specialOption("fixed", "＋ 使用固定值 · 手动填写")}{allowEmpty && specialOption("", "留空 · 不配置来源")}</div>}
+        {(allowFixed || allowEmpty || emptyLabel) && <div className="p2-source-actions">{allowFixed && specialOption("fixed", "＋ 使用固定值 · 手动填写")}{emptyLabel && specialOption("workflow-input", emptyLabel)}{allowEmpty && specialOption("", "清除已选来源")}</div>}
       </div>
       {preview && <p className="p2-source-path">{preview.value === "workflow-input" ? "校验后新增工作流输入" : "来源预览"} <code>{preview.nodeId}.outputs.{preview.field}</code></p>}
     </div>, document.body)}

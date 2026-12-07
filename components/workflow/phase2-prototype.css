@@ -398,3 +398,18 @@
 .p2-inspector-scroll>.p2-input-mappings{margin-bottom:10px}
 .p2-mapping-back{display:inline-flex;align-items:center;gap:5px;margin-bottom:14px;color:#126cc3;font-size:12px}
 .p2-chat-input-shell .p2-rich-reference-editor{min-height:94px}
+
+.p2-field-list h3 small{margin-left:6px;font-weight:400}
+.p2-field-list .p2-dashed-add{margin-top:9px}
+.p2-name-row{display:flex;align-items:center;gap:7px;min-width:0}
+.p2-name-row>input{flex:1;min-width:0;height:32px;font-size:13px}
+.p2-name-row>small{flex:none}
+.p2-name-row>.p2-copy-field,.p2-field-delete{display:inline-flex;align-items:center;justify-content:center;flex:none;width:25px;height:28px;border-radius:4px}
+.p2-field-delete{color:#b43f4e}
+.p2-field-delete:hover{background:#fff1f2}
+.p2-name-row .p2-map-action{margin-left:0}
+.p2-derived-field{margin:8px 0}
+.p2-open-fields{display:flex;align-items:center;gap:5px;color:#126cc3;font-size:13px;margin:0 0 14px}
+.p2-edge-continuation{pointer-events:none}
+.p2-canvas .react-flow__edgelabel-renderer{z-index:3}
+.p2-edge-plus:focus-visible,.p2-node-plus:focus-visible{opacity:1}

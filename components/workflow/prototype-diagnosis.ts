@@ -1,6 +1,5 @@
 import { referenceToken, type NodeReference } from "./node-reference";
-import { trialValueAt, type NodeTrialRecord, type TrialSample } from "./trial-run";
-import type { OutputShapeField } from "./output-schema";
+import type { NodeTrialRecord, TrialSample } from "./trial-run";
 import type { ConfigurationPlan, DiagnosisNodeSnapshot } from "./diagnosis-repair";
 
 // Local interaction data only. This module does not call a model or an execution service.
@@ -28,8 +27,6 @@ export type DiagnosisFinding = {
   suggestions: { action: string; verification: string; requires: "user" | "developer" }[];
 };
 
-export type OutputRequirement = { nodeId: string; field: string; outputPath: string };
-
 export type DiagnosisResult = {
   schema_version: "1.0";
   diagnosis_id: string;
@@ -42,7 +39,6 @@ export type DiagnosisResult = {
   followups: { question: string; answer: string }[];
   node_references?: NodeReference[];
   configuration_plan?: ConfigurationPlan;
-  output_requirement?: OutputRequirement;
   application?: { state: "applied" | "undone"; message: string };
 };
 
@@ -56,7 +52,7 @@ export function createDiagnosisResult(context: DiagnosisContext): DiagnosisResul
     cause: issue.message,
     evidence_refs: [`issue-${index + 1}`, "snapshot"],
     suggestions: [{
-      action: validation ? "定位该项配置，核对连线、字段来源或必填值。" : "对照该次输出列定义与原始返回，检查标出的字段。",
+      action: validation ? "定位该项配置，核对连线、字段来源或必填值。" : "对照本次输入和实际输出，检查标出的字段。",
       verification: validation ? "人工修改后重新校验，确认该项阻断消失。" : "人工调整后重新试跑，并核对实际输出；确认后使用同一样本复验。",
       requires: "user",
     }],
@@ -105,48 +101,6 @@ export function addReportedProblems(context: DiagnosisContext, previous: Diagnos
     summary: `已补充 ${descriptions.length} 项描述；本次排查共 ${previous.findings.length + descriptions.length} 个问题点。下面保留已有问题，并列出需要核实的位置和下一步。`,
     findings: [...previous.findings, ...findings],
     missing_evidence: Array.from(new Set([...previous.missing_evidence, "新描述尚需对应的预期、实际结果或配置证据，不能直接确认根因。"])),
-  };
-}
-
-export function checkOutputRequirement(requirement: OutputRequirement, record?: NodeTrialRecord) {
-  const value = record?.status === "succeeded" ? trialValueAt(record.outputs, requirement.outputPath) : undefined;
-  return { passed: typeof value === "string" && Boolean(value.trim()), value };
-}
-
-export function diagnoseMissingOutput(context: DiagnosisContext, previous: DiagnosisResult, question: string, nodeId?: string): DiagnosisResult | undefined {
-  const expected = /^(?:结果|输出)(?:必须|需要|应当)包含\s*([A-Za-z_][A-Za-z0-9_]*)\s*(?:字段|列)[。！!]?$/.exec(question)?.[1];
-  if (!expected || context.source !== "trial" || previous.application) return;
-  const candidates = context.nodes.filter((node) => node.outputRoot && (!nodeId || node.id === nodeId) && context.executions?.[node.id]?.status === "succeeded");
-  if (candidates.length !== 1) return;
-  const node = candidates[0];
-  const requirement = { nodeId: node.id, field: expected, outputPath: `${node.outputRoot}.${expected}` };
-  const actual = checkOutputRequirement(requirement, context.executions?.[node.id]);
-  if (actual.passed) {
-    return { ...previous, summary: `本轮已生成非空的 ${expected} 字段。可在依据中核对实际输出。`,
-      output_requirement: requirement, status: "completed", configuration_plan: { id: `${context.id}-output-${expected}`, recordId: context.id, baseRevision: context.revision, changes: [] } };
-  }
-  const before = node.config?.["AI输出结构"];
-  if (node.readOnly || typeof before !== "string") return;
-  let shape: OutputShapeField[];
-  try { shape = JSON.parse(before); } catch { return; }
-  if (!Array.isArray(shape) || shape.some((column) => column.key === expected)) return;
-  const reason = `本轮生效配置未声明 ${expected}，实际输出缺少该列。`;
-  const summary = `目标是输出非空的 ${expected} 字段。已核对本轮输出与生效配置，可以补充该列后用同一样本复验。`;
-  const evidenceId = `output-${node.id}-${expected}`;
-  return {
-    ...previous, status: "completed", summary, output_requirement: requirement,
-    findings: [...previous.findings.filter((finding) => finding.id !== evidenceId), {
-      id: evidenceId, location: { nodeId: node.id, nodeLabel: node.label, field: expected }, assessment: "confirmed",
-      cause: reason, evidence_refs: [evidenceId],
-      suggestions: [{ action: `添加必填输出列 ${expected}`, verification: `核对复验产物是否包含非空的 ${expected}`, requires: "user" }],
-    }],
-    evidence: [...previous.evidence.filter((item) => item.id !== evidenceId), { id: evidenceId, type: "trial_output", excerpt: `${context.id} · ${node.label} · ${reason}` }],
-    configuration_plan: {
-      id: `${context.id}-output-${expected}`, recordId: context.id, baseRevision: context.revision,
-      changes: [{ nodeId: node.id, nodeLabel: node.label, section: "config", key: "AI输出结构", before,
-        after: JSON.stringify([...shape, { key: expected, type: "String", required: true, description: expected }]),
-        beforeLabel: shape.map((column) => column.key).join("、"), afterLabel: [...shape.map((column) => column.key), expected].join("、"), reason }],
-    },
   };
 }
 

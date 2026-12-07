@@ -6,36 +6,35 @@ const vid: OperatorField = { key: "vid", type: "String", semanticType: "media_lo
 describe("workflow input boundary", () => {
   it("derives only unsupplied inputs and deduplicates identical requirements", () => {
     const result = deriveWorkflowInputs([
-      { nodeId: "transfer", field: vid, suppliedUpstream: false },
-      { nodeId: "other", field: vid, suppliedUpstream: false },
-      { nodeId: "ai", field: { ...vid, key: "tos_path" }, suppliedUpstream: true },
+      { field: vid },
+      { field: vid },
+      { field: { ...vid, key: "tos_path" } },
     ], [], "start");
-    expect(result.fields.map((field) => field.key)).toEqual(["vid"]);
-    expect(result.bindings).toHaveLength(2);
+    expect(result.fields.map((field) => field.key)).toEqual(["vid", "tos_path"]);
   });
   it("does not turn fixed, optional or system inputs into start fields", () => {
     expect(deriveWorkflowInputs([
-      { nodeId: "a", field: vid, binding: { sourceType: "fixed", value: "123" }, suppliedUpstream: false },
-      { nodeId: "b", field: { ...vid, required: false }, suppliedUpstream: false },
-      { nodeId: "c", field: { ...vid, system: true }, suppliedUpstream: false },
+      { field: vid, binding: { sourceType: "fixed", value: "123" } },
+      { field: { ...vid, required: false } },
+      { field: { ...vid, system: true } },
     ], [], "start").fields).toEqual([]);
   });
   it("preserves valid start bindings without repairing broken explicit sources", () => {
     const result = deriveWorkflowInputs([
-      { nodeId: "a", field: vid, binding: { sourceType: "upstream", sourceNodeId: "start", sourceField: "vid" }, suppliedUpstream: false },
-      { nodeId: "b", field: vid, binding: { sourceType: "upstream", sourceNodeId: "removed", sourceField: "vid" }, suppliedUpstream: false },
+      { field: vid, binding: { sourceType: "upstream", sourceNodeId: "start", sourceField: "vid" } },
+      { field: vid, binding: { sourceType: "upstream", sourceNodeId: "removed", sourceField: "vid" } },
     ], [vid], "start");
-    expect(result.fields).toEqual([vid]); expect(result.bindings).toEqual([]);
+    expect(result.fields).toEqual([vid]);
   });
   it("refuses to conflate same-named fields with different contracts", () => {
     const result = deriveWorkflowInputs([
-      { nodeId: "a", field: vid, suppliedUpstream: false },
-      { nodeId: "b", field: { ...vid, type: "Int" }, suppliedUpstream: false },
+      { field: vid },
+      { field: { ...vid, type: "Int" } },
     ], [], "start");
-    expect(result.conflicts).toEqual(["vid"]); expect(result.bindings).toEqual([]);
+    expect(result.conflicts).toEqual(["vid"]);
   });
   it("retains a start field while an optional consumer still explicitly uses it", () => {
-    const result = deriveWorkflowInputs([{ nodeId: "optional", field: { ...vid, required: false }, binding: { sourceType: "upstream", sourceNodeId: "start", sourceField: "vid" }, suppliedUpstream: false }], [vid], "start");
+    const result = deriveWorkflowInputs([{ field: { ...vid, required: false }, binding: { sourceType: "upstream", sourceNodeId: "start", sourceField: "vid" } }], [vid], "start");
     expect(result.fields).toEqual([vid]);
   });
   it("accepts exactly one trial input and rejects a pasted batch", () => {
@@ -45,11 +44,11 @@ describe("workflow input boundary", () => {
   });
   it("moves a workflow input requirement onto an intermediate output without retaining an unused start field", () => {
     const path = { ...vid, key: "tos_path" };
-    const required = deriveWorkflowInputs([{ nodeId: "ai", field: path, binding: { sourceType: "parameter", value: "tos_path" }, suppliedUpstream: false }], [vid], "start");
+    const required = deriveWorkflowInputs([{ field: path, binding: { sourceType: "parameter", value: "tos_path" } }], [vid], "start");
     expect(required.fields.map((field) => field.key)).toEqual(["tos_path"]);
     const mapped = deriveWorkflowInputs([
-      { nodeId: "transfer", field: vid, binding: { sourceType: "upstream", sourceNodeId: "start", sourceField: "vid" }, suppliedUpstream: false },
-      { nodeId: "ai", field: path, binding: { sourceType: "upstream", sourceNodeId: "transfer", sourceField: "tos_path" }, suppliedUpstream: true },
+      { field: vid, binding: { sourceType: "upstream", sourceNodeId: "start", sourceField: "vid" } },
+      { field: path, binding: { sourceType: "upstream", sourceNodeId: "transfer", sourceField: "tos_path" } },
     ], [vid, path], "start");
     expect(mapped.fields.map((field) => field.key)).toEqual(["vid"]);
   });

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent, type PointerEvent } from "
 import { ArrowUp, ChevronRight, Copy, Undo2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AiAssistantCard } from "@/components/ui/ai-assistant-card";
-import { addDiagnosisFollowUp, addReportedProblems, checkOutputRequirement, createDiagnosisResult, diagnoseMissingOutput, diagnosisSummary, type DiagnosisContext, type DiagnosisResult } from "./prototype-diagnosis";
+import { addDiagnosisFollowUp, addReportedProblems, createDiagnosisResult, diagnosisSummary, type DiagnosisContext, type DiagnosisResult } from "./prototype-diagnosis";
 import { mergeNodeReferences, nodeReferenceKey, referenceParts, referencePattern, referenceToken, readNodeReferencePaste, resolveNodeReference, type NodeReference } from "./node-reference";
 import { NodeReferenceView } from "./node-reference-view";
 import { ReferenceTextEditor } from "./reference-text-editor";
@@ -18,7 +18,7 @@ type Session = {
   feedbackEligible: boolean; feedback?: "已确认定位" | "仍未定位";
 };
 type VerificationRun = { id: string; revision: number; phase: string; sample: TrialSample; records: Record<string, NodeTrialRecord> };
-const suggestions = ["结果必须包含 title 字段", "其他同类素材也会这样吗？"];
+const similarSamplesQuestion = "其他同类素材也会这样吗？";
 const executionLabels = { queued: "等待运行", running: "运行中", succeeded: "已执行", failed: "失败", unexecuted: "未执行" };
 const sourceName = (context: DiagnosisContext) => context.source === "trial" ? "试跑" : context.source === "draft" ? "当前草稿" : "配置校验";
 
@@ -46,15 +46,12 @@ export function DiagnosisPanel({ context, records, visible, draftRevision, refer
   const stale = draftRevision !== context.revision && !applied;
   const sample = context.sample ?? (context.source !== "trial" ? currentSample ?? undefined : undefined);
   const verificationRun = trialRuns.find((item) => item.id === session.repair?.trial?.id);
-  const verificationRecord = session.result.output_requirement ? verificationRun?.records[session.result.output_requirement.nodeId] : undefined;
-  const requiredColumn = session.result.output_requirement;
-  const objectiveCheck = requiredColumn && verificationRun?.phase !== "running" ? checkOutputRequirement(requiredColumn, verificationRecord) : undefined;
   const trialStatus = verificationRun?.phase === "passed" ? "试跑完成" : verificationRun?.phase === "failed" ? "试跑未完成"
     : verificationRun?.phase === "running" ? "试跑中" : session.repair?.trial?.error ? "已应用，试跑未启动"
     : session.repair?.trial?.id ? "试跑原记录不可用" : "尚未试跑";
   const acceptanceStatus = verificationRun?.phase === "passed"
-    ? (objectiveCheck ? objectiveCheck.passed : session.acceptance === "passed") ? "本条已验证"
-      : objectiveCheck || session.acceptance === "failed" ? "本条未达标" : "待你确认"
+    ? session.acceptance === "passed" ? "本条已验证"
+      : session.acceptance === "failed" ? "本条未达标" : "待你确认"
     : verificationRun?.phase === "failed" ? "本条未达标" : "待试跑";
   const verificationSummary = session.repair ? `配置版本 ${session.repair.revision} · ${trialStatus} · ${acceptanceStatus}${verificationRun ? ` · ${verificationRun.id} · ${verificationRun.sample.name}` : ""}`
     : undefined;
@@ -96,15 +93,14 @@ export function DiagnosisPanel({ context, records, visible, draftRevision, refer
     if (!question) return;
     const linked = [...new Set(linkedReferences.map((reference) => reference.nodeId))];
     const field = linkedReferences.find((reference) => reference.field)?.field?.path ?? "";
-    const diagnosed = diagnoseMissingOutput(context, session.result, question, linked.length === 1 ? linked[0] : undefined);
-    let result = diagnosed ?? (!session.messages.length && !context.issues.length && !fromSuggestion
+    let result = !session.messages.length && !context.issues.length && !fromSuggestion
       ? addReportedProblems(context, session.result, question, linked.length === 1 ? linked[0] : "", field)
-      : addDiagnosisFollowUp(context, session.result, question));
+      : addDiagnosisFollowUp(context, session.result, question);
     result = { ...result, node_references: mergeNodeReferences(result.node_references ?? [], linkedReferences) };
     const location = linkedReferences.length ? `已关联${linkedReferences.map((reference) => `「${reference.label}${reference.field ? ` · ${reference.field.path}` : ""}」`).join("、")}。` : "";
-    const answer = question === suggestions[1]
+    const answer = question === similarSamplesQuestion
       ? "目前只有本条样本的证据。要判断其他同类素材，请另选一条素材单独试跑，再对照输入和结果。"
-      : diagnosed?.summary ?? (session.messages.length ? result.followups.at(-1)?.answer ?? result.summary : "已保留你的描述。请补充预期和实际结果；可以展开依据核对本次记录。");
+      : session.messages.length ? result.followups.at(-1)?.answer ?? result.summary : "已保留你的描述。请补充预期和实际结果，可以展开依据核对本次记录。";
     update({ result, ...(fromSuggestion ? {} : { input: "" }), messages: [...session.messages, { question, answer: location + answer, references: linkedReferences }] });
     if (!fromSuggestion) references.forEach((reference) => onRemoveReference(nodeReferenceKey(reference)));
     setEvidenceOpen(false);
@@ -157,24 +153,24 @@ export function DiagnosisPanel({ context, records, visible, draftRevision, refer
       context={<div className="p2-chat-context"><span>{sourceName(context)} · 版本 {context.revision}{context.source === "trial" && " · 模拟"}{context.attempt ? ` · 第 ${context.attempt} 次` : ""}</span><button aria-expanded={evidenceOpen} onClick={() => setEvidenceOpen(!evidenceOpen)}>{evidenceOpen ? "返回对话" : "查看依据"}</button>{stale && <small>草稿已变化，本次对话保留原记录</small>}</div>}
       composer={<form className="p2-chat-compose" onSubmit={submit}>
         <div className="p2-chat-input-shell"><ReferenceTextEditor id={`diagnoser-input-${context.id}`} label="给 Diagnoser 的消息" value={composerValue} context={context} references={activeReferences} richReferences placeholder="描述问题，或粘贴节点／字段引用…" onChange={changeDraft} onReferencePaste={(reference) => onAddReferences([reference])} onFocusReference={focus} onSubmit={submit} /><button type="submit" aria-label="发送消息" disabled={!composerValue.trim() || hasInvalidReferences}><ArrowUp size={18} /></button></div>
-        {context.source === "trial" && !evidenceOpen && <div className="p2-diagnosis-suggestions" aria-label="猜你想问">{suggestions.filter((question) => !session.messages.some((message) => message.question === question) && (question !== suggestions[0] || context.phase === "passed")).map((question) => <button key={question} type="button" onClick={() => send(question, [], true)}>{question}</button>)}</div>}
+        {context.source === "trial" && !evidenceOpen && !session.messages.some((message) => message.question === similarSamplesQuestion) && <div className="p2-diagnosis-suggestions"><button type="button" onClick={() => send(similarSamplesQuestion, [], true)}>{similarSamplesQuestion}</button></div>}
         {hasInvalidReferences && <p className="p2-reference-error" role="alert">引用已失效，请移除或切换对应记录。</p>}
       </form>}
-    >{evidenceOpen ? evidence : !session.messages.length && context.source === "trial" ? <div className="p2-chat-answer"><strong>{context.sample?.name}</strong><p>这条试跑已完成。告诉我预期结果与实际差异，或用下面的问题直接检查输出。</p></div> : session.messages.map((message, index) => <div className="p2-chat-turn" key={index}>
+    >{evidenceOpen ? evidence : !session.messages.length && context.source === "trial" ? <div className="p2-chat-answer"><strong>{context.sample?.name}</strong><p>这条试跑已完成。告诉我预期结果与实际差异。</p></div> : session.messages.map((message, index) => <div className="p2-chat-turn" key={index}>
       {message.question && <div className="p2-chat-user" aria-label="你发送的消息">{referenceParts(message.question).map((part, partIndex) => { const reference = message.references.find((reference) => referenceToken(reference) === part); return reference ? renderReference(reference, String(partIndex)) : <span key={partIndex}>{part}</span>; })}</div>}
       <div className="p2-chat-answer"><strong>Diagnoser</strong><p>{message.answer}</p>
         {index === session.messages.length - 1 && <>
           {!!session.result.findings.length && <ul className="p2-chat-findings">{session.result.findings.map((finding) => <li key={finding.id}><button onClick={() => finding.location.nodeId && onFocus(finding.location.nodeId, finding.location.field)}>{finding.location.nodeLabel}{finding.location.field ? ` · ${finding.location.field}` : ""}<ChevronRight size={13} /></button><p>{finding.cause}</p></li>)}</ul>}
           {!!plan.changes.length && <details className="p2-chat-repair">
             <summary>查看修正方案 · {plan.changes.length} 项</summary>
-            <div className="p2-repair-preview"><p>目标草稿 · {context.workflowTitle ?? "当前工作流"} · 版本 {plan.baseRevision}</p>{sample && <><p>复验样本 · {sample.name}</p><p>复验步骤 · 应用变更、校验草稿、试跑本条</p></>}<p>{requiredColumn ? `通过条件 · ${requiredColumn.nodeId}.outputs.${requiredColumn.outputPath} 为非空文本` : "通过条件 · 对照本条预期与试跑产物"}</p></div>
+            <div className="p2-repair-preview"><p>目标草稿 · {context.workflowTitle ?? "当前工作流"} · 版本 {plan.baseRevision}</p>{sample && <><p>复验样本 · {sample.name}</p><p>复验步骤 · 应用变更、校验草稿、试跑本条</p></>}<p>通过条件 · 对照本条预期与试跑产物</p></div>
             {plan.changes.map((change) => <article key={`${change.nodeId}-${change.key}`}><strong>{change.nodeLabel} · {change.key}</strong><dl><div><dt>原值</dt><dd>{change.beforeLabel || "无"}</dd></div><div><dt>建议值</dt><dd>{change.afterLabel}</dd></div></dl><p>{change.reason}</p></article>)}
             {session.result.application && <div className="p2-repair-status" ref={repairStatus} role="status">
               <div><strong>草稿应用</strong><span>{session.result.application.message}</span></div>
               <div><strong>单条试跑</strong><span>{trialStatus}{session.repair?.trial?.error ? ` · ${session.repair.trial.error}` : ""}</span></div>
-              {verificationRun && <div><strong>业务验收</strong><span>{acceptanceStatus}{objectiveCheck && verificationRun.phase !== "running" && <small>实际值：{objectiveCheck.value === undefined ? "未产出该字段" : String(objectiveCheck.value)}</small>}</span></div>}
-              {verificationRun && <button className="p2-evidence-link" onClick={() => onViewTrial(verificationRun.id, requiredColumn?.nodeId ?? plan.changes[0]?.nodeId)}>查看本条复验产物<ChevronRight size={14} /></button>}
-              {verificationRun?.phase === "passed" && !requiredColumn && <div className="p2-acceptance-actions">{([["passed", "符合预期"], ["failed", "不符合预期"]] as const).map(([value, label]) => <Button key={value} variant="outline" size="sm" aria-pressed={session.acceptance === value} onClick={() => update({ acceptance: value })}>{label}</Button>)}</div>}
+              {verificationRun && <div><strong>业务验收</strong><span>{acceptanceStatus}</span></div>}
+              {verificationRun && <button className="p2-evidence-link" onClick={() => onViewTrial(verificationRun.id, plan.changes[0]?.nodeId)}>查看本条复验产物<ChevronRight size={14} /></button>}
+              {verificationRun?.phase === "passed" && <div className="p2-acceptance-actions">{([["passed", "符合预期"], ["failed", "不符合预期"]] as const).map(([value, label]) => <Button key={value} variant="outline" size="sm" aria-pressed={session.acceptance === value} onClick={() => update({ acceptance: value })}>{label}</Button>)}</div>}
             </div>}
             {applied ? <div className="p2-repair-actions">
               {sample && session.repair?.trial?.error && <Button size="sm" onClick={() => apply("retry")}>重试发起试跑</Button>}

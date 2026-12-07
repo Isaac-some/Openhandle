@@ -1,4 +1,5 @@
 import type { OperatorField, WorkflowConfigValue, FieldMapping } from "@/app/lib/workflow";
+import { workflowInputKey } from "./workflow-inputs";
 import { fixedInputValue } from "./input-mapping";
 import type { OutputShapeField } from "./output-schema";
 
@@ -55,6 +56,7 @@ function resolveConfig(config: TrialNode["config"], records: Record<string, Node
 /** Runs only the supplied demo operators, in dependency order. Missing data is never a success. */
 export function simulateTrial(nodes: TrialNode[], edges: { source: string; target: string }[], sample: TrialSample, failureNode?: string) {
   const records: Record<string, NodeTrialRecord> = {};
+  const startId = nodes.find((node) => node.operatorId === "control.start")?.id;
   const order: string[] = [];
   const pending = nodes.filter((node) => !node.readOnly);
   while (pending.length) {
@@ -87,9 +89,11 @@ export function simulateTrial(nodes: TrialNode[], edges: { source: string; targe
       } else {
         for (const field of node.inputs) {
           const binding = node.mappings[field.key];
+          const boundaryKey = workflowInputKey(field, binding);
+          const boundary = startId && boundaryKey !== undefined ? records[startId]?.outputs : undefined;
           const value = binding?.sourceType === "upstream" ? trialValueAt(records[binding.sourceNodeId!]?.outputs, binding.sourceField!)
-            : binding?.sourceType === "fixed" ? fixedInputValue(field, binding.value) : binding?.sourceType === "parameter" ? sample.values[field.key] : undefined;
-          if (value === undefined && field.required && !field.system) throw new Error(`输入 ${field.key} 尚无本轮数据，请核对资源与映射`);
+            : binding?.sourceType === "fixed" ? fixedInputValue(field, binding.value) : boundary && boundaryKey !== undefined ? trialValueAt(boundary, boundaryKey) : undefined;
+          if (value === undefined && !field.system && (field.required || binding?.sourceType === "parameter")) throw new Error(`输入 ${field.key} 尚无本轮数据，请核对资源与映射`);
           if (value !== undefined) {
             record.inputs[field.key] = value;
             if (binding) (record.inputSources ??= {})[field.key] = structuredClone(binding);
@@ -103,7 +107,13 @@ export function simulateTrial(nodes: TrialNode[], edges: { source: string; targe
           if (typeof record.inputs.vid !== "string") throw new Error("视频转存缺少本轮 vid");
           record.outputs = { tos_path: `tos://demo/${encodeURIComponent(record.inputs.vid)}/${encodeURIComponent(sample.name)}` };
         } else if (["ai-platform.gemini", "ai-platform.deepseek", "ai-platform.qwen_tmp1"].includes(node.operatorId)) {
-          if (!node.outputShape?.length) throw new Error("尚未配置 AI 输出列");
+          if (!node.outputShape?.length) {
+            record.outputs = Object.fromEntries(node.outputs.map((field) => [field.key, field.type === "Object"
+              ? { text: `${sample.name} · 模拟模型返回` }
+              : `${sample.name} · ${field.key}（模拟）`]));
+            record.status = "succeeded";
+            continue;
+          }
           const columns = Object.fromEntries(node.outputShape.map((field) => [field.key, demoColumn(field, sample)]));
           const root = node.outputRoot ?? node.outputs.find((field) => !field.key.includes(".") && !node.outputShape!.some((column) => column.key === field.key))?.key;
           record.outputs = root ? { [root]: columns } : columns;

@@ -40,6 +40,17 @@ describe("snapshot-bound local trial records", () => {
     expect(trialValueAt(records.ai.outputs, "gemini_output.title")).toContain("跑步视频.mov");
     expect(Object.values(records).every((record) => record.status === "succeeded")).toBe(true);
   });
+  it("reads unconfigured required fields from the validated start boundary", () => {
+    const nodes = graph();
+    nodes[0].outputs = [...nodes[0].outputs, nodes[2].inputs[0]];
+    nodes[1].mappings = {};
+    nodes[2].mappings = {};
+    nodes[2].outputShape = undefined;
+    const { records } = simulateTrial(nodes, edges, sample);
+    expect(records.ai.inputs.tos_path).toBe(sample.values.tos_path);
+    expect(records.ai.inputSources).toBeUndefined();
+    expect(records.ai.status).toBe("succeeded");
+  });
   it("uses saved fixed values in the run and rejects structurally incompatible mapping candidates", () => {
     const nodes = graph();
     const target = nodes[2].inputs[0];
@@ -85,7 +96,7 @@ describe("snapshot-bound local trial records", () => {
     expect(nodes[2].config.提示词).toContain("{ai.inputs.tos_path}");
   });
   it("does not invent missing input values or success for unsupported operators", () => {
-    const missing = graph(); delete missing[1].mappings.vid;
+    const missing = graph(); delete missing[1].mappings.vid; missing[0].outputs = [];
     const failed = simulateTrial(missing, edges, sample).records;
     expect(failed.transfer.status).toBe("failed");
     expect(failed.transfer.outputs).toBeUndefined();
