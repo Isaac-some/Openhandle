@@ -8,6 +8,24 @@ export type TrialSample = {
   id: string; source: "platform" | "local"; name: string; type: string; size?: number;
   previewUrl: string; values: Record<string, unknown>;
 };
+export function trialSampleInputIssues(fields: OperatorField[], sample: TrialSample) {
+  return fields.flatMap((field) => {
+    const value = sample.values[field.key];
+    if (value === undefined || value === null || value === "") {
+      return field.required ? [{ field: field.key, message: `样本缺少必填字段 ${field.key}` }] : [];
+    }
+    const type = field.type.toLowerCase();
+    const items = Array.isArray(value) ? value : [value];
+    const mismatch = field.cardinality === "many" && !Array.isArray(value) || items.some((item) => {
+      if (["int", "integer", "long"].includes(type)) return typeof item !== "number" || !Number.isInteger(item);
+      if (["number", "float", "double"].includes(type)) return typeof item !== "number";
+      if (["bool", "boolean"].includes(type)) return typeof item !== "boolean";
+      if (["string", "str", "text"].includes(type)) return typeof item !== "string";
+      return false;
+    });
+    return mismatch ? [{ field: field.key, message: `样本字段 ${field.key} 的值不符合输入类型 ${field.type}` }] : [];
+  });
+}
 export const platformTrialSamples = [
   { id: "demo_vid_001", name: "视频演示样本.mov", type: "video/quicktime", path: "test-assets/demo.mov" },
   { id: "demo_image_001", name: "图片演示样本.jpg", type: "image/jpeg", path: "test-assets/pexels-amaurymic-33953580.jpg" },
@@ -24,7 +42,7 @@ export type TrialNode = {
 export type NodeTrialRecord = {
   nodeId: string; status: "queued" | "running" | "succeeded" | "failed" | "unexecuted";
   inputs: Record<string, unknown>; inputSources?: Record<string, FieldMapping>; outputs?: Record<string, unknown>;
-  config: Record<string, WorkflowConfigValue>; error?: string;
+  config: Record<string, WorkflowConfigValue>; error?: string; issueField?: string;
 };
 /** Archive a detached run snapshot; updating the same round never duplicates it. */
 export function retainTrial<T extends { id: string }>(history: T[], run: T): T[] {
@@ -101,7 +119,10 @@ export function simulateTrial(nodes: TrialNode[], edges: { source: string; targe
         }
         record.config = resolveConfig(node.config, records);
         if (node.id === failureNode) throw new Error("本轮演示返回不符合配置的输出结构");
-        if (node.config["跳过"]) throw new Error("本地演示暂不支持跳过算子，请关闭跳过设置后重试");
+        if (node.config["跳过"]) {
+          record.issueField = "跳过";
+          throw new Error("本地演示暂不支持跳过算子，请关闭跳过设置后重试");
+        }
         if (node.operatorId === "vod.upload.tos") {
           if (!sample.type.startsWith("video/")) throw new Error("视频转存需要视频资源，请更换所选文件");
           if (typeof record.inputs.vid !== "string") throw new Error("视频转存缺少本轮 vid");

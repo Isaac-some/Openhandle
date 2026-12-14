@@ -62,7 +62,7 @@ export function ReferenceTextEditor({ id, label, value, context, onChange, disab
     }}
     onPaste={(event) => {
       event.preventDefault(); let text = event.clipboardData.getData("text/plain");
-      const reference = readNodeReferencePaste(event.clipboardData.getData(NODE_REFERENCE_MIME), text, context);
+      const reference = readNodeReferencePaste(event.clipboardData.getData(NODE_REFERENCE_MIME) || event.clipboardData.getData("web " + NODE_REFERENCE_MIME), text, context);
       if (richReferences && reference) { text = referenceToken(reference); onReferencePaste?.(reference); }
       const selection = window.getSelection(); if (!selection) return;
       const range = selection.rangeCount && editor.current!.contains(selection.anchorNode) ? selection.getRangeAt(0) : document.createRange();

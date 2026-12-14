@@ -3,7 +3,7 @@ import { NodeReferenceGlyph } from "./node-reference-icon";
 import { resolveNodeReference, type NodeReference, type NodeReferenceContext } from "./node-reference";
 
 export function NodeReferenceView({ reference, context, liveNodeIds, hideIcon, onFocus, onNotice, onRemove }: {
-  reference: NodeReference; context: NodeReferenceContext; liveNodeIds: string[]; hideIcon: boolean;
+  reference: NodeReference; context: NodeReferenceContext; liveNodeIds?: string[]; hideIcon: boolean;
   onFocus: (id: string) => void; onNotice: (message: string) => void; onRemove?: () => void;
 }) {
   const resolved = resolveNodeReference(reference, context, liveNodeIds);

@@ -412,3 +412,7 @@
 .p2-edge-continuation{pointer-events:none}
 .p2-canvas .react-flow__edgelabel-renderer{z-index:3}
 .p2-edge-plus:focus-visible,.p2-node-plus:focus-visible{opacity:1}
+.p2-diagnosis-entry-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.p2-diagnosis-entry-row>.p2-issue-row{flex:1;min-width:0}
+.p2-diagnosis-entry-row>button:last-child{flex-shrink:0}
+.p2-sample-diagnosis{margin:8px 0;color:var(--p2-red,#a4262c)}

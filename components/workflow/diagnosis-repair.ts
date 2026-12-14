@@ -23,10 +23,18 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 export function createConfigurationPlan(context: DiagnosisContext): ConfigurationPlan {
   const changes: ConfigurationChange[] = [];
-  for (const issue of context.issues) {
+  for (const issue of context.source === "sample" ? [] : context.issues) {
     const node = context.nodes.find((item) => item.id === issue.nodeId);
     if (!node || node.readOnly || !issue.field) continue;
     if (changes.some((item) => item.nodeId === node.id && item.key === issue.field)) continue;
+    if (context.source === "trial" && issue.field === "跳过" && node.config?.["跳过"] === true) {
+      changes.push({
+        nodeId: node.id, nodeLabel: node.label, section: "config", key: issue.field,
+        before: true, after: false, beforeLabel: "开启", afterLabel: "关闭",
+        reason: "本地试跑明确因跳过设置停止。关闭后可用原样本复验本节点实际运行。",
+      });
+      continue;
+    }
     const input = node.inputs?.find((field) => field.key === issue.field);
     const binding = node.mappings?.[issue.field];
     if (input && binding?.sourceType === "upstream") {

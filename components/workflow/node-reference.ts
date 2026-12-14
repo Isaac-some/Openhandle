@@ -22,6 +22,19 @@ export function encodeNodeReference(reference: NodeReference): string {
   if (reference.field) { url.searchParams.set("direction", reference.field.direction); url.searchParams.set("path", reference.field.path); }
   return url.toString();
 }
+/** Keep the legacy plain token and the exact snapshot identity on supported clipboards. */
+export async function copyDiagnosisReference(reference: NodeReference) {
+  const plain = referenceToken(reference);
+  const scopedType = "web " + NODE_REFERENCE_MIME;
+  if (typeof ClipboardItem !== "undefined" && navigator.clipboard.write && ClipboardItem.supports?.(scopedType)) {
+    await navigator.clipboard.write([new ClipboardItem({
+      "text/plain": new Blob([plain], { type: "text/plain" }),
+      [scopedType]: new Blob([encodeNodeReference(reference)], { type: NODE_REFERENCE_MIME }),
+    })]);
+    return;
+  }
+  await navigator.clipboard.writeText(plain);
+}
 export function parseNodeReference(text: string): NodeReference | null {
   try {
     let value: Record<string, unknown>;

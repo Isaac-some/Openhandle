@@ -1,3 +1,4 @@
+import { mappingFieldsCompatible } from "./input-mapping";
 import { referenceToken, type NodeReference } from "./node-reference";
 import type { NodeTrialRecord, TrialSample } from "./trial-run";
 import type { ConfigurationPlan, DiagnosisNodeSnapshot } from "./diagnosis-repair";
@@ -5,7 +6,9 @@ import type { ConfigurationPlan, DiagnosisNodeSnapshot } from "./diagnosis-repai
 // Local interaction data only. This module does not call a model or an execution service.
 export type DiagnosisContext = {
   id: string;
-  source: "trial" | "validation" | "draft";
+  source: "trial" | "validation" | "draft" | "sample";
+  trialId?: string;
+  targetNodeId?: string;
   projectId?: string; workflowId?: string; workflowTitle?: string;
   revision: number;
   recordedAt: string;
@@ -44,7 +47,7 @@ export type DiagnosisResult = {
 
 export function createDiagnosisResult(context: DiagnosisContext): DiagnosisResult {
   const validation = context.source !== "trial";
-  const sourceLabel = context.source === "draft" ? "草稿检查" : validation ? "校验" : "试跑";
+  const sourceLabel = context.source === "sample" ? "样本检查" : context.source === "draft" ? "草稿检查" : validation ? "校验" : "试跑";
   const findings: DiagnosisFinding[] = context.issues.map((issue, index) => ({
     id: `issue-${index + 1}`,
     location: { nodeId: issue.nodeId, nodeLabel: context.nodes.find((node) => node.id === issue.nodeId)?.label ?? "已移除的节点", field: issue.field },
@@ -52,8 +55,8 @@ export function createDiagnosisResult(context: DiagnosisContext): DiagnosisResul
     cause: issue.message,
     evidence_refs: [`issue-${index + 1}`, "snapshot"],
     suggestions: [{
-      action: validation ? "定位该项配置，核对连线、字段来源或必填值。" : "对照本次输入和实际输出，检查标出的字段。",
-      verification: validation ? "人工修改后重新校验，确认该项阻断消失。" : "人工调整后重新试跑，并核对实际输出；确认后使用同一样本复验。",
+      action: context.source === "sample" ? "对照工作流输入要求补齐字段或换样本。若输入要求配置有误，回到草稿修正后重新检查。" : validation ? "定位该项配置，核对连线、字段来源或必填值。" : "对照本次输入和实际输出，检查标出的字段。",
+      verification: context.source === "sample" ? "样本通过输入检查后即可开始试跑。" : validation ? "人工修改后重新校验，确认该项阻断消失。" : "人工调整后重新试跑，并核对实际输出；确认后使用同一样本复验。",
       requires: "user",
     }],
   }));
@@ -81,7 +84,16 @@ export function addReportedProblems(context: DiagnosisContext, previous: Diagnos
   if (previous.context.record_id !== context.id) throw new Error("诊断上下文不一致");
   const descriptions = text.split(/[\n；;]+/).map((part) => part.trim()).filter(Boolean);
   if (!descriptions.length) return previous;
-  const node = context.nodes.find((item) => item.id === nodeId);
+  const node = context.nodes.find((item) => item.id === (nodeId || context.targetNodeId));
+  const binding = node?.mappings?.[field];
+  const input = node?.inputs?.find((item) => item.key === field);
+  const compatibleSources = input ? (node?.sources ?? []).filter((source) => mappingFieldsCompatible(source.field, input)) : [];
+  const bindingDetail = binding?.sourceType === "upstream"
+    ? [context.nodes.find((item) => item.id === binding.sourceNodeId)?.label ?? binding.sourceNodeId, binding.sourceField].join(" · ")
+    : binding?.sourceType === "parameter" ? "工作流输入" : binding?.sourceType === "fixed" ? "固定值" : "未设置显式绑定";
+  const draftAdvice = context.source === "draft" && input
+    ? `${input.key} 需要 ${input.type}，当前来源为 ${bindingDetail}。${compatibleSources.length ? "可达且兼容的输出：" + compatibleSources.map((source) => source.nodeLabel + " · " + source.field.key).join("、") : "当前没有可达且类型匹配的上游输出。"}`
+    : undefined;
   const findings: DiagnosisFinding[] = descriptions.map((description, index) => ({
     id: `reported-${previous.findings.length + index + 1}`,
     location: { ...(node ? { nodeId: node.id } : {}), nodeLabel: node?.label ?? (context.source !== "trial" ? "本次校验" : "本次运行结果"), ...(field.trim() ? { field: field.trim() } : {}) },
@@ -89,7 +101,7 @@ export function addReportedProblems(context: DiagnosisContext, previous: Diagnos
     cause: `待核实的用户描述：${description}`,
     evidence_refs: ["snapshot"],
     suggestions: [{
-      action: context.source !== "trial" ? "对照该次校验和配置核实描述中的位置；尚未执行，不能据此判断实际输出。" : "补充期望结果与实际差异，对照本次样本、输出文件和相关节点的原始返回。",
+      action: draftAdvice ?? (context.source !== "trial" ? "对照该次校验和配置核实描述中的位置；尚未执行，不能据此判断实际输出。" : "补充期望结果与实际差异，对照本次样本、输出文件和相关节点的原始返回。"),
       verification: "取得实际证据后确认偏差出现位置；用户描述本身不作为根因已确认的证据。",
       requires: "user",
     }],
@@ -116,7 +128,7 @@ export function addDiagnosisFollowUp(context: DiagnosisContext, previous: Diagno
 export function diagnosisSummary(context: DiagnosisContext, result: DiagnosisResult, verification?: string): string {
   return [
     "Diagnoser · 配置修复记录",
-    `${context.source === "trial" ? "试跑" : context.source === "draft" ? "草稿检查" : "校验"}记录：${context.id}｜草稿快照：${context.revision}｜时间：${context.recordedAt}`,
+    `${context.source === "trial" ? "试跑" : context.source === "sample" ? "样本检查" : context.source === "draft" ? "草稿检查" : "校验"}记录：${context.id}｜草稿快照：${context.revision}｜时间：${context.recordedAt}`,
     ...(context.sample ? [`样本：${context.sample.name}｜${context.sample.id}｜${context.attempt ? `第 ${context.attempt} 次试跑` : "独立试跑"}｜原批次：无关联记录`] : []),
     result.summary,
     ...result.findings.map((finding, index) => `${index + 1}. ${finding.location.nodeLabel}${finding.location.field ? ` / ${finding.location.field}` : ""}｜${finding.assessment === "confirmed" ? "已记录的配置错误" : "待核实描述"}\n${finding.cause}\n建议：${finding.suggestions.map((suggestion) => suggestion.action).join(" ")}`),
