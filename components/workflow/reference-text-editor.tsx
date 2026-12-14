@@ -25,7 +25,10 @@ function fragment(text: string, context: NodeReferenceContext, rich = false, kno
         const node = context.nodes.find((node) => node.id === reference.nodeId);
         // Only our own icon component produces markup; clipboard HTML is never inserted.
         span.innerHTML = renderToStaticMarkup(<NodeReferenceGlyph icon={node?.icon ?? reference.icon} />);
-        span.appendChild(document.createTextNode(`${node?.label ?? reference.label}${reference.field ? ` · ${reference.field.direction === "inputs" ? "输入" : "输出"} ${reference.field.path}` : ""}`));
+        const label = document.createElement("span");
+        label.className = "p2-compose-reference-label";
+        label.textContent = `${node?.label ?? reference.label}${reference.field ? ` · ${reference.field.direction === "inputs" ? "输入" : "输出"} ${reference.field.path}` : ""}`;
+        span.appendChild(label);
         span.setAttribute("role", "link"); span.tabIndex = 0;
       } else span.textContent = part;
       span.title = reference ? `${reference.label} · ${reference.field?.path ?? reference.nodeId}（整块引用）` : "来源已失效或无法解析，保留原引用";

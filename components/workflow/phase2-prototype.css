@@ -174,7 +174,12 @@
 .p2-chat-input-shell .p2-rich-reference-editor{border:0;outline:none;box-shadow:none;min-height:112px;max-height:190px;padding:12px 46px 30px 12px;font-family:inherit;font-size:14px;line-height:1.85;background:transparent;border-radius:0;white-space:pre-wrap}
 .p2-rich-reference-editor[data-empty=true]:before{content:attr(data-placeholder);color:#667180;pointer-events:none}
 .p2-chat-input-shell>button{position:absolute;right:9px;bottom:9px;display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:8px;color:#fff;background:#28354a}.p2-chat-input-shell>button:disabled{opacity:.35}.p2-chat-input-shell>button:hover:enabled{background:#1766a7}
-.p2-compose-reference{font-family:inherit;font-size:13px;display:inline-flex;gap:4px;align-items:center;color:#1766a7;background:#edf4fb;border-color:#dce8f3;padding:0 5px;cursor:pointer;line-height:1.7;vertical-align:baseline;white-space:pre-wrap}.p2-compose-reference svg{flex:none;width:14px;height:14px}
+.p2-text-reference.p2-compose-reference{box-sizing:border-box;display:inline-flex;align-items:center;gap:5px;max-width:calc(100% - 4px);padding:1px 6px;margin:0 2px;border:1px solid #dce5ee;border-radius:5px;background:#f4f7fa;color:#254d73;font-family:inherit;font-size:13px;font-weight:500;line-height:20px;vertical-align:middle;white-space:nowrap;cursor:pointer}
+.p2-compose-reference>svg{display:block;flex:none;width:13px;height:13px;color:#4e6f8e}
+.p2-compose-reference-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.p2-text-reference.p2-compose-reference:hover{background:#eaf1f8;border-color:#b5cbe0}
+.p2-text-reference.p2-compose-reference.invalid{color:#a33838;border-color:#e7c5c5;background:#fff5f5}
+.p2-compose-reference.invalid>svg{color:inherit}
 .p2-compose-reference:focus-visible{outline:2px solid var(--p2-blue)}
 .p2-chat-turn{margin-bottom:24px}.p2-chat-user{width:fit-content;max-width:92%;margin-left:auto;padding:9px 12px;background:#f2f4f7;border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}.p2-chat-user .p2-node-ref{display:inline-flex;margin:0 2px}
 .p2-chat-answer{padding-top:18px;font-size:14px;line-height:1.8;overflow-wrap:anywhere}.p2-chat-answer>strong{display:block;font-size:12px;color:#536171;margin-bottom:6px}.p2-chat-answer>p{white-space:pre-wrap}
